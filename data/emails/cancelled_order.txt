@@ -1,0 +1,11 @@
+From: tom.hughes@example.com
+To: hello@clayandkiln.example
+Subject: Teapot order
+Date: 2026-10-10 13:02
+
+Hi,
+
+I ordered the green teapot on Tuesday, order 1048, but I have not received
+any shipping email. Is everything okay?
+
+Tom

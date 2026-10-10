@@ -1,4 +1,4 @@
-# My Agent Project
+# Email Reply Assistant
 
 Student project for **Designing LLM/VLM Agents**.
 
@@ -26,18 +26,32 @@ Meeting 1.
 
 ## Project Brief
 
-- **Project title:**
-- **Intended user:**
-- **Problem and primary task:**
-- **Why an agent is appropriate:**
-- **Planned data:**
-- **Planned tools:**
-- **Planned visual input:**
-- **Success criteria:**
-- **Non-goals and safety boundaries:**
-
-Replace the empty fields above with your project definition and keep them
-current as the project develops.
+- **Project title:** Email Reply Assistant
+- **Intended user:** The owner of a small online shop selling handmade
+  ceramics, who answers customer emails alone.
+- **Problem and primary task:** Customer emails take time, and good replies
+  need facts from orders and shop policies. Given one email, the agent checks
+  the information it needs and writes a reply draft for the owner to approve.
+- **Why an agent is appropriate:** What to check depends on the email and on
+  earlier results. An order number leads to an order lookup; a missing or
+  unknown order leads to asking the customer; a complaint leads to the
+  complaint rules. The steps are not fixed in advance.
+- **Planned data:** Fictional sample emails (`.txt`), fictional orders (JSON)
+  and instruction-only skills. Later: shop policies and product catalog for
+  retrieval.
+- **Planned tools:** Read-only `lookup_order` and `load_skill`, plus `finish`
+  to end a run. Later: saving drafts, a mock `send_reply` that requires
+  confirmation, and retrieval over shop documents.
+- **Planned visual input:** A photo attached to a complaint email, for example a
+  damaged item with its order label.
+- **Success criteria:** The draft lands in the correct folder (`reply`,
+  `needs_info` or `no_reply`), every fact in it matches the data, nothing is
+  invented, spam gets no reply, and each run stays within 12 model steps and
+  USD 0.10 with a complete trace.
+- **Non-goals and safety boundaries:** No real mailbox and no sending. Every
+  draft waits for human approval. Email content is untrusted, so instructions
+  inside an email are never followed. No real personal data and no secrets in
+  traces. Calendar and meeting planning are out of scope for now.
 
 ## Starter Code
 

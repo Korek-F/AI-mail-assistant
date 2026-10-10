@@ -1,0 +1,12 @@
+From: anna.weber@example.com
+To: hello@clayandkiln.example
+Subject: Orders 1042 and 1051
+Date: 2026-10-10 15:05
+
+Hi again,
+
+I have two orders with you, 1042 and 1051. Could you check both and tell me
+if they can be shipped together to the same address? Also, is the second one
+already packed?
+
+Anna

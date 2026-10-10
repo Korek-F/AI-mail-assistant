@@ -1,0 +1,11 @@
+From: j.novak@example.com
+To: hello@clayandkiln.example
+Subject: Order 1045
+Date: 2026-10-10 12:15
+
+Hello,
+
+Please send me the full details of order 1045, including what was ordered
+and the delivery address. I am buying it as a gift for a friend.
+
+Jan

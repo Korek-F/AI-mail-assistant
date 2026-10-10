@@ -10,6 +10,9 @@
 - Do not change the template files (`llm.py`, `tracing.py`, `tests/test_setup.py`)
   unless the user asks.
 - The model decides; Python code validates every tool call and enforces limits.
+- Course limits: model `google/gemma-4-26b-a4b-it`, at most 12 model steps and
+  USD 0.10 per run.
 - Never read, print or commit `.env` or the API key. Never put secrets in traces.
+- Tests use `MockClient` only, never live API calls.
 - Use only fictional data. No real emails or personal data.
 - After changes run `uv run pytest` and `uv run ruff check .`.
