@@ -1,8 +1,10 @@
 import json
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 ROOT = Path(__file__).resolve().parents[2]
 ORDERS_PATH = ROOT / "data" / "orders.json"
@@ -19,6 +21,30 @@ class LoadSkillArgs(BaseModel):
     name: str = Field(
         pattern=r"^[a-z_]+$", description="Skill name from the list of skills."
     )
+
+
+class FinishArgs(BaseModel):
+    outcome: Literal["reply", "needs_info", "no_reply"] = Field(
+        description=(
+            "reply: the draft fully answers the email. "
+            "needs_info: the shop owner must decide or add facts. "
+            "no_reply: spam or an email that needs no answer."
+        )
+    )
+    reply: str = Field(
+        default="",
+        max_length=3000,
+        description="Reply draft to the customer. Empty only for no_reply.",
+    )
+    note: str = Field(
+        max_length=1000, description="Short note for the shop owner who approves."
+    )
+
+    @model_validator(mode="after")
+    def reply_required(self) -> "FinishArgs":
+        if self.outcome != "no_reply" and not self.reply.strip():
+            raise ValueError("reply is required unless outcome is no_reply")
+        return self
 
 
 def list_skills() -> dict[str, str]:
