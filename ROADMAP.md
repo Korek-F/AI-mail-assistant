@@ -14,8 +14,7 @@ anything.
 - The model decides; plain Python validates and executes.
 - No LangChain, LangGraph or other agent frameworks before Stage 3.
 - Files and folders are added only when a stage needs them.
-- Course limits: `google/gemma-4-26b-a4b-it`, at most 12 model steps and
-  USD 0.10 per run.
+- Course limits: `google/gemma-4-26b-a4b-it`, at most 12 model steps per run.
 
 ## Stage 1: Project Definition and Agent Loop
 
@@ -31,7 +30,6 @@ then the body. Sample emails are generated, not real.
 
 - `data/emails/*.txt`: sample emails
 - `data/orders.json`: fictional orders
-- `data/knowledge/*.md`: shipping, returns, product catalog
 - `skills/*.md`: instruction-only skills; the system prompt lists each name with
   a one-line description
 
@@ -40,7 +38,6 @@ then the body. Sample emails are generated, not real.
 | Tool | Arguments | Result |
 |---|---|---|
 | `lookup_order` | `order_id: str` | `{ok, order}` or `{ok: false, error}` |
-| `search_knowledge` | `query: str` | matching paragraphs with file names |
 | `load_skill` | `name` from an allowlist | skill instructions |
 | `finish` | `outcome: reply / needs_info / no_reply`, `reply`, `note` | ends the loop |
 
@@ -51,7 +48,7 @@ then the body. Sample emails are generated, not real.
 3. Code checks the tool name and validates arguments with Pydantic. Errors are
    returned to the model as observations.
 4. Code runs the tool and appends the result.
-5. Repeat until `finish`, a clear error, the step limit or the cost limit.
+5. Repeat until `finish`, a clear error or the step limit.
 
 **Output:** on `finish`, code writes `output/<outcome>/<email-name>.txt` with
 the original email, the draft reply and the agent note. An existing output file
@@ -83,10 +80,10 @@ and result or error. Submitted traces are copied to `evidence/`.
   after confirmation in the CLI, never real SMTP. One shared policy check for
   permission, arguments and confirmation. A local MCP server exposes at least
   two of the same functions.
-- **Stage 3: RAG and LangGraph.** Knowledge documents split into fragments with
-  source names, local FastEmbed embeddings cached in `.cache/`, and the loop
-  rewritten as a LangGraph graph: answer, search again, other tool, ask user,
-  missing evidence. Code checks that citations come only from retrieved
+- **Stage 3: RAG and LangGraph.** Shop documents (shipping, returns, catalog)
+  split into fragments with source names, local FastEmbed embeddings cached in
+  `.cache/`, a `search_knowledge` tool, and the loop rewritten as a LangGraph
+  graph: answer, search again, other tool, ask user, missing evidence. Code checks that citations come only from retrieved
   fragments. Optionally, past emails are indexed with a sender filter.
 - **Stage 4: Visual input and safety.** A complaint email with a product photo.
   The model returns one structured action validated with Pydantic; only approved

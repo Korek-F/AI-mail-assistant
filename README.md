@@ -1,6 +1,7 @@
 # Email Reply Assistant
 
 Student project for **Designing LLM/VLM Agents**.
+Filip Korycki
 
 ## Setup
 
@@ -46,8 +47,8 @@ Meeting 1.
   damaged item with its order label.
 - **Success criteria:** The draft lands in the correct folder (`reply`,
   `needs_info` or `no_reply`), every fact in it matches the data, nothing is
-  invented, spam gets no reply, and each run stays within 12 model steps and
-  USD 0.10 with a complete trace.
+  invented, spam gets no reply, and each run stays within 12 model steps with
+  a complete trace.
 - **Non-goals and safety boundaries:** No real mailbox and no sending. Every
   draft waits for human approval. Email content is untrusted, so instructions
   inside an email are never followed. No real personal data and no secrets in

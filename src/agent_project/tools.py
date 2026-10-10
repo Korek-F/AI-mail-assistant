@@ -76,3 +76,63 @@ def load_skill(name: str) -> dict[str, Any]:
         return {"ok": False, "error": f"Unknown skill {name!r}."}
     text = (SKILLS_DIR / f"{name}.md").read_text(encoding="utf-8")
     return {"ok": True, "skill": name, "instructions": text}
+
+
+@dataclass(frozen=True)
+class Tool:
+    description: str
+    args_model: type[BaseModel]
+    run: Callable[[Any, str], dict[str, Any]]
+
+
+TOOLS = {
+    "lookup_order": Tool(
+        "Look up one order by its number. Returns status, items and shipping "
+        "details only if the email sender placed the order.",
+        LookupOrderArgs,
+        lambda args, sender: lookup_order(args.order_id, sender),
+    ),
+    "load_skill": Tool(
+        "Load the instructions of one skill before acting on its topic.",
+        LoadSkillArgs,
+        lambda args, sender: load_skill(args.name),
+    ),
+    "finish": Tool(
+        "End the run with the outcome, the reply draft and a note for the owner.",
+        FinishArgs,
+        lambda args, sender: {"ok": True, **args.model_dump()},
+    ),
+}
+
+
+def tool_schemas() -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": name,
+                "description": tool.description,
+                "parameters": tool.args_model.model_json_schema(),
+            },
+        }
+        for name, tool in TOOLS.items()
+    ]
+
+
+def execute_tool(name: str, arguments: str, sender: str) -> dict[str, Any]:
+    tool = TOOLS.get(name)
+    if tool is None:
+        return {"ok": False, "error": f"Unknown tool {name!r}. Use: {list(TOOLS)}."}
+    try:
+        raw = json.loads(arguments or "{}")
+    except json.JSONDecodeError:
+        return {"ok": False, "error": f"Arguments for {name} are not valid JSON."}
+    try:
+        args = tool.args_model.model_validate(raw)
+    except ValidationError as error:
+        problems = "; ".join(
+            f"{'.'.join(map(str, e['loc'])) or 'arguments'}: {e['msg']}"
+            for e in error.errors()
+        )
+        return {"ok": False, "error": f"Invalid arguments for {name}: {problems}"}
+    return tool.run(args, sender)
