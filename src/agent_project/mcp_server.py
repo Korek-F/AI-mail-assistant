@@ -1,22 +1,23 @@
 import argparse
 import json
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 
 from agent_project.mail import read_email
 from agent_project.paths import EMAILS_DIR
-from agent_project.tools import TOOLS, execute_tool, list_skills
+from agent_project.tools import TOOLS, ToolContext, execute_tool, list_skills
+from agent_project.tools.drafts import ReplyArgs
 from agent_project.tools.orders import LookupOrderArgs
 from agent_project.tools.skills import LoadSkillArgs
 
 
-def build_server(sender: str) -> MCPServer:
+def build_server(ctx: ToolContext) -> MCPServer:
     server = MCPServer("clay-and-kiln-mail", log_level="WARNING")
 
     def call(tool: str, **arguments: Any) -> dict[str, Any]:
-        return execute_tool(tool, json.dumps(arguments), sender)
+        return execute_tool(tool, json.dumps(arguments), ctx)
 
     @server.tool(description=TOOLS["lookup_order"].description)
     def lookup_order(
@@ -32,25 +33,43 @@ def build_server(sender: str) -> MCPServer:
     ) -> dict[str, Any]:
         return call("load_skill", name=name)
 
+    @server.tool(description=TOOLS["save_draft"].description)
+    def save_draft(
+        outcome: Annotated[
+            Literal["reply", "needs_info"], ReplyArgs.model_fields["outcome"]
+        ],
+        text: Annotated[str, ReplyArgs.model_fields["text"]],
+    ) -> dict[str, Any]:
+        return call("save_draft", outcome=outcome, text=text)
+
     return server
 
 
-def sender_from_email(name: str) -> str:
+def context_from_email(name: str) -> ToolContext:
     path = EMAILS_DIR / f"{Path(name).name.removesuffix('.txt')}.txt"
     if not path.is_file():
         raise SystemExit(f"Email {path.name} not found.")
-    return read_email(path).sender
+    email = read_email(path)
+    return ToolContext(sender=email.sender, subject=email.subject, name=path.stem)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Serve mail tools for one sender.")
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument(
+    parser = argparse.ArgumentParser(description="Serve mail tools for one email.")
+    parser.add_argument(
         "email", nargs="?", help="Email name in data/emails, e.g. order_status"
     )
-    source.add_argument("--sender", help="Sender address of the email being handled")
+    parser.add_argument("--sender", help="Sender of the email being handled")
+    parser.add_argument("--subject", help="Subject of the email being handled")
+    parser.add_argument("--name", help="Name used for draft files")
     args = parser.parse_args()
-    build_server(args.sender or sender_from_email(args.email)).run()
+    given = [args.sender, args.subject, args.name]
+    if args.email and not any(given):
+        ctx = context_from_email(args.email)
+    elif not args.email and all(given):
+        ctx = ToolContext(sender=args.sender, subject=args.subject, name=args.name)
+    else:
+        parser.error("give an email name or all of --sender, --subject and --name")
+    build_server(ctx).run()
 
 
 if __name__ == "__main__":

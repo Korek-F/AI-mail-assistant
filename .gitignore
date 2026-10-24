@@ -11,3 +11,5 @@ build/
 *.egg-info/
 !traces/.gitkeep
 .cache/
+output/
+sent/

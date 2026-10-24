@@ -1,36 +1,23 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from agent_project.tools.base import Tool
 
 
 class FinishArgs(BaseModel):
-    outcome: Literal["reply", "needs_info", "no_reply"] = Field(
-        description=(
-            "reply: the draft fully answers the email. "
-            "needs_info: the shop owner must decide or add facts. "
-            "no_reply: spam or an email that needs no answer."
-        )
-    )
-    reply: str = Field(
-        default="",
-        max_length=3000,
-        description="Reply draft to the customer. Empty only for no_reply.",
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["no_reply"] = Field(
+        description="Always no_reply: spam, an unsafe request or nothing to answer."
     )
     note: str = Field(
-        max_length=1000, description="Short note for the shop owner who approves."
+        max_length=1000, description="Short note for the shop owner explaining why."
     )
-
-    @model_validator(mode="after")
-    def reply_required(self) -> "FinishArgs":
-        if self.outcome != "no_reply" and not self.reply.strip():
-            raise ValueError("reply is required unless outcome is no_reply")
-        return self
 
 
 FINISH = Tool(
-    "End the run with the outcome, the reply draft and a note for the owner.",
+    "End the run without a reply to the customer.",
     FinishArgs,
-    lambda args, sender: {"ok": True, **args.model_dump()},
+    lambda args, ctx: {"ok": True, **args.model_dump()},
 )

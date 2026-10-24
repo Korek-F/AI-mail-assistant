@@ -1,25 +1,39 @@
-import json
 import sys
 from typing import Any
 
 from mcp import Client, StdioServerParameters
 
-from agent_project.tools import execute_tool, tool_schemas
-from agent_project.tools.base import error
+from agent_project.tools import (
+    MODE_TOOLS,
+    ToolContext,
+    execute_tool,
+    tool_schemas,
+    validate_call,
+)
+from agent_project.tools.base import Mode, error
 
-LOCAL_TOOLS = {"finish"}
+LOCAL_TOOLS = {"finish", "send_reply"}
 
 
-def stdio_server(sender: str) -> Client:
+def stdio_server(ctx: ToolContext) -> Client:
     return Client(
         StdioServerParameters(
             command=sys.executable,
-            args=["-m", "agent_project.mcp_server", "--sender", sender],
+            args=[
+                "-m",
+                "agent_project.mcp_server",
+                "--sender",
+                ctx.sender,
+                "--subject",
+                ctx.subject,
+                "--name",
+                ctx.name,
+            ],
         )
     )
 
 
-async def list_tool_schemas(session: Client) -> list[dict[str, Any]]:
+async def list_tool_schemas(session: Client, mode: Mode) -> list[dict[str, Any]]:
     listed = await session.list_tools()
     remote = [
         {
@@ -31,28 +45,22 @@ async def list_tool_schemas(session: Client) -> list[dict[str, Any]]:
             },
         }
         for tool in listed.tools
+        if tool.name in MODE_TOOLS[mode]
     ]
-    local = [s for s in tool_schemas() if s["function"]["name"] in LOCAL_TOOLS]
+    local = [s for s in tool_schemas(mode) if s["function"]["name"] in LOCAL_TOOLS]
     return remote + local
 
 
 async def call_tool(
-    session: Client, name: str, arguments: str, sender: str
+    session: Client, name: str, arguments: str, ctx: ToolContext
 ) -> dict[str, Any]:
     if name in LOCAL_TOOLS:
-        return execute_tool(name, arguments, sender)
-    remote = [tool.name for tool in (await session.list_tools()).tools]
-    if name not in remote:
-        names = remote + sorted(LOCAL_TOOLS)
-        return error("unknown_tool", f"Unknown tool {name!r}. Use: {names}.")
-    try:
-        raw = json.loads(arguments or "{}")
-    except json.JSONDecodeError:
-        raw = None
-    if not isinstance(raw, dict):
-        return error("invalid_args", f"Arguments for {name} are not valid JSON.")
-    result = await session.call_tool(name, raw)
+        return execute_tool(name, arguments, ctx)
+    args, problem = validate_call(name, arguments, ctx)
+    if problem:
+        return problem
+    result = await session.call_tool(name, args.model_dump())
     if result.is_error or result.structured_content is None:
         text = " ".join(getattr(part, "text", "") for part in result.content)
-        return error("invalid_args", text or f"Invalid arguments for {name}.")
+        return error("invalid_args", text or f"Tool {name} failed.")
     return result.structured_content

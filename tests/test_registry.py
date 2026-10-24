@@ -1,51 +1,75 @@
-from agent_project.tools import execute_tool, tool_schemas
+import json
 
-SENDER = "anna.weber@example.com"
+from agent_project.tools import ToolContext, execute_tool, tool_schemas
+
+AUTO = ToolContext(
+    sender="anna.weber@example.com",
+    subject="Where is my order?",
+    name="order_status",
+    mode="auto",
+)
+CONFIRM = ToolContext(
+    sender=AUTO.sender, subject=AUTO.subject, name=AUTO.name, mode="confirm"
+)
 
 
-def test_tool_schemas_list_all_tools() -> None:
-    names = [schema["function"]["name"] for schema in tool_schemas()]
-    assert names == ["lookup_order", "load_skill", "finish"]
+def run(name: str, arguments: dict | str, ctx: ToolContext = CONFIRM) -> dict:
+    raw = arguments if isinstance(arguments, str) else json.dumps(arguments)
+    return execute_tool(name, raw, ctx)
+
+
+def test_tool_schemas_per_mode() -> None:
+    def names(mode):
+        return [s["function"]["name"] for s in tool_schemas(mode)]
+
+    assert names("auto") == ["lookup_order", "load_skill", "save_draft", "finish"]
+    assert names("confirm") == ["lookup_order", "load_skill", "send_reply", "finish"]
 
 
 def test_execute_rejects_unknown_tool() -> None:
-    result = execute_tool("send_email", "{}", SENDER)
-    assert not result["ok"]
-    assert result["code"] == "unknown_tool"
+    assert run("send_email", {})["code"] == "unknown_tool"
 
 
 def test_execute_rejects_invalid_json() -> None:
-    result = execute_tool("lookup_order", "{order_id: 1042", SENDER)
-    assert not result["ok"]
-    assert result["code"] == "invalid_args"
+    assert run("lookup_order", "{order_id: 1042")["code"] == "invalid_args"
 
 
 def test_execute_rejects_invalid_arguments() -> None:
-    result = execute_tool("lookup_order", '{"order_id": "abc"}', SENDER)
-    assert not result["ok"]
+    assert run("lookup_order", {"order_id": "abc"})["code"] == "invalid_args"
+
+
+def test_execute_rejects_extra_arguments() -> None:
+    result = run("lookup_order", {"order_id": "1045", "sender": "marta.k@example.com"})
     assert result["code"] == "invalid_args"
-
-
-def test_execute_uses_email_sender_not_model_arguments() -> None:
-    arguments = '{"order_id": "1045", "sender": "marta.k@example.com"}'
-    result = execute_tool("lookup_order", arguments, "j.novak@example.com")
-    assert not result["ok"]
     assert "order" not in result
 
 
+def test_model_cannot_claim_confirmation() -> None:
+    arguments = {"outcome": "reply", "text": "Hi", "confirmed": True}
+    assert run("save_draft", arguments, AUTO)["code"] == "invalid_args"
+
+
+def test_save_draft_not_allowed_in_confirm_mode() -> None:
+    result = run("save_draft", {"outcome": "reply", "text": "Hi"})
+    assert result["code"] == "not_allowed"
+
+
 def test_execute_valid_lookup() -> None:
-    result = execute_tool("lookup_order", '{"order_id": "1042"}', SENDER)
+    result = run("lookup_order", {"order_id": "1042"})
     assert result["ok"]
     assert result["order"]["order_id"] == "1042"
 
 
-def test_finish_requires_reply_unless_no_reply() -> None:
-    missing = execute_tool("finish", '{"outcome": "reply", "note": "x"}', SENDER)
-    assert not missing["ok"]
-    skipped = execute_tool("finish", '{"outcome": "no_reply", "note": "spam"}', SENDER)
-    assert skipped["ok"]
+def test_finish_only_for_no_reply() -> None:
+    assert run("finish", {"outcome": "reply", "note": "x"})["code"] == "invalid_args"
+    assert run("finish", {"outcome": "no_reply", "note": "spam"}, AUTO)["ok"]
 
 
-def test_finish_rejects_unknown_outcome() -> None:
-    arguments = '{"outcome": "send_now", "reply": "Hi", "note": "x"}'
-    assert not execute_tool("finish", arguments, SENDER)["ok"]
+def test_send_reply_not_allowed_in_auto_mode() -> None:
+    result = run("send_reply", {"outcome": "reply", "text": "Hi"}, AUTO)
+    assert result["code"] == "not_allowed"
+
+
+def test_send_reply_rejects_claimed_confirmation() -> None:
+    arguments = {"outcome": "reply", "text": "Hi", "confirmed": True}
+    assert run("send_reply", arguments)["code"] == "invalid_args"

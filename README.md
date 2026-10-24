@@ -58,7 +58,7 @@ Meeting 1.
 
 ```text
 data/                 fictional emails and orders
-prompts/              system prompt and nudge sent to the model
+prompts/              system prompt, nudge and the ending rule for each mode
 skills/               instruction-only skills loaded by load_skill
 src/agent_project/
   agent.py            agent loop
@@ -74,17 +74,35 @@ src/agent_project/
     registry.py       tool list, schemas and validated execution
     orders.py         lookup_order
     skills.py         load_skill, list_skills
+    drafts.py         save_draft
+    replies.py        send_reply, email message and mock mailer
     finish.py         finish
 tests/                one test file per module
+output/drafts/        saved drafts, ignored by Git
+sent/                 mock sent emails, ignored by Git
 traces/               generated traces
 evidence/             submitted traces
 ```
 
-Run the agent: `uv run python -m agent_project.cli order_status`
+Run the agent:
 
-The CLI starts the MCP server over stdio for the email sender. The model gets
-`lookup_order` and `load_skill` from the server and calls them through MCP;
-`finish` stays local because it only ends the loop. Each tool call in the trace
+```bash
+uv run python -m agent_project.cli order_status --mode auto
+uv run python -m agent_project.cli order_status --mode confirm
+```
+
+`auto` needs no human: the run ends by saving a draft to `output/drafts/`.
+`confirm` (the default) ends with `send_reply`: the CLI shows the proposed reply
+and asks `[s]end / [d]raft / [r]eject`. Send writes a mock email to `sent/`,
+draft saves it to `output/drafts/`, reject writes nothing. EOF or Ctrl+C counts
+as reject. The model can only propose; the application runs what you chose.
+
+The CLI starts the MCP server over stdio for the email being handled. The
+agent lists `lookup_order`, `load_skill` and `save_draft` from the server, keeps
+the ones allowed in the current mode, validates every call and sends it through
+MCP. `finish` stays local because it only ends the loop. `send_reply` stays local
+and is not exposed over MCP because the server cannot verify a human
+confirmation. Each tool call in the trace
 has `via: mcp` or `via: local`.
 
 Run the MCP server: `uv run python -m agent_project.mcp_server order_status`

@@ -107,8 +107,8 @@ server used by the agent, and runs where an observation changes the plan.
    asks the user and runs only what the user chose.
 
 **Errors:** `{ok: false, code, error}` with `code` one of `unknown_tool`,
-`not_allowed`, `invalid_args`, `not_found`, `forbidden`. Errors are returned to
-the model as observations.
+`not_allowed`, `invalid_args`, `not_found`, `forbidden`, `already_exists`. Errors are
+returned to the model as observations.
 
 **Context:** `ToolContext` holds the email, the mode, the confirmation function
 and the mailer. The sender, recipient and subject always come from the email,

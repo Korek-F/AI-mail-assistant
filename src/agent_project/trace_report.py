@@ -124,6 +124,9 @@ def _result(end: dict[str, Any]) -> list[str]:
     if end.get("error"):
         lines.append(f"- Error: {end['error']}")
     if end.get("outcome"):
+        for key in ("choice", "draft", "sent"):
+            if end.get(key):
+                lines.append(f"- {key.capitalize()}: {end[key]}")
         lines += [
             f"- Outcome: {end['outcome']}",
             "",

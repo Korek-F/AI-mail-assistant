@@ -1,0 +1,44 @@
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from agent_project.paths import DRAFTS_DIR
+from agent_project.tools.base import Tool, ToolContext, error
+
+
+class ReplyArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["reply", "needs_info"] = Field(
+        description=(
+            "reply: the draft fully answers the email. "
+            "needs_info: the shop owner must decide or add facts."
+        )
+    )
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3000)
+    ] = Field(description="Reply to the customer.")
+
+
+def save_draft(outcome: str, text: str, ctx: ToolContext) -> dict[str, Any]:
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = DRAFTS_DIR / f"{stamp}_{Path(ctx.name).name}.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with path.open("x", encoding="utf-8") as handle:
+            handle.write(
+                f"To: {ctx.sender}\nSubject: Re: {ctx.subject}\n"
+                f"Outcome: {outcome}\nEmail: {ctx.name}\n\n{text}\n"
+            )
+    except FileExistsError:
+        return error("already_exists", f"Draft {path.name} already exists.")
+    return {"ok": True, "outcome": outcome, "reply": text, "draft": path.name}
+
+
+SAVE_DRAFT = Tool(
+    "Save the reply draft for the shop owner. This ends the run.",
+    ReplyArgs,
+    lambda args, ctx: save_draft(args.outcome, args.text, ctx),
+)

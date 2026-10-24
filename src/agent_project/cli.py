@@ -1,16 +1,19 @@
 import argparse
 import asyncio
 from datetime import datetime
+from email.message import EmailMessage
 from pathlib import Path
 
-from agent_project.agent import MAX_STEPS, RunResult, run_agent
+from agent_project.agent import MAX_STEPS, RunResult, run_agent, tool_context
 from agent_project.llm import OpenRouterClient
 from agent_project.mail import Email, read_email
 from agent_project.mcp_client import stdio_server
-from agent_project.paths import EMAILS_DIR, ROOT, TRACES_DIR
+from agent_project.paths import DRAFTS_DIR, EMAILS_DIR, ROOT, SENT_DIR, TRACES_DIR
+from agent_project.tools.base import Mode
+from agent_project.tools.replies import SHOP_ADDRESS, file_mailer
 from agent_project.trace_report import write_markdown_trace
 
-SHOP_ADDRESS = "hello@clayandkiln.example"
+CHOICES = {"s": "send", "d": "draft", "r": "reject"}
 
 
 def load_email(args: argparse.Namespace) -> Email:
@@ -39,10 +42,29 @@ def load_email(args: argparse.Namespace) -> Email:
         raise SystemExit(str(error)) from error
 
 
-async def run_with_mcp(email: Email, trace_path: Path, max_steps: int) -> RunResult:
-    async with stdio_server(email.sender) as session:
+def ask_user(message: EmailMessage) -> str:
+    print("\n--- Proposed reply ---")
+    print(f"To:      {message['To']}")
+    print(f"Subject: {message['Subject']}\n")
+    print(message.get_content().rstrip())
+    print("----------------------")
+    while True:
+        try:
+            key = input("[s]end / [d]raft / [r]eject: ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return "reject"
+        if key in CHOICES:
+            return CHOICES[key]
+
+
+async def run_with_mcp(
+    email: Email, trace_path: Path, max_steps: int, mode: Mode
+) -> RunResult:
+    ctx = tool_context(email, mode, ask_user, file_mailer(email.path.stem))
+    async with stdio_server(ctx) as session:
         return await run_agent(
-            email, OpenRouterClient(), session, trace_path, max_steps
+            email, OpenRouterClient(), session, trace_path, ctx, max_steps
         )
 
 
@@ -56,6 +78,7 @@ def main() -> None:
     parser.add_argument("--sender", default="customer@example.com")
     parser.add_argument("--subject", default="Customer question")
     parser.add_argument("--max-steps", type=int, default=MAX_STEPS)
+    parser.add_argument("--mode", choices=["auto", "confirm"], default="confirm")
     args = parser.parse_args()
 
     if not 1 <= args.max_steps <= 12:
@@ -64,7 +87,7 @@ def main() -> None:
     email = load_email(args)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     trace_path = TRACES_DIR / f"{stamp}_{email.path.stem}.jsonl"
-    result = asyncio.run(run_with_mcp(email, trace_path, args.max_steps))
+    result = asyncio.run(run_with_mcp(email, trace_path, args.max_steps, args.mode))
     report_path = write_markdown_trace(trace_path)
 
     print(f"Status:  {result.status}")
@@ -77,6 +100,12 @@ def main() -> None:
         return
     print(f"Outcome: {result.outcome}")
     print(f"Note:    {result.note}")
+    if result.choice:
+        print(f"Choice:  {result.choice}")
+    if result.draft:
+        print(f"Draft:   {(DRAFTS_DIR / result.draft).relative_to(ROOT)}")
+    if result.sent:
+        print(f"Sent:    {(SENT_DIR / result.sent).relative_to(ROOT)}")
     print(f"\n{result.reply}")
 
 
