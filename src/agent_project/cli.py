@@ -106,6 +106,9 @@ def main() -> None:
         print(f"Draft:   {(DRAFTS_DIR / result.draft).relative_to(ROOT)}")
     if result.sent:
         print(f"Sent:    {(SENT_DIR / result.sent).relative_to(ROOT)}")
+    if result.choice == "reject":
+        print("\nRejected: nothing was sent or saved.")
+        return
     print(f"\n{result.reply}")
 
 
