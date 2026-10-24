@@ -37,20 +37,20 @@ def test_lookup_order_for_owner() -> None:
 
 def test_lookup_order_uses_server_sender() -> None:
     result = call("lookup_order", {"order_id": "1045"}, sender="j.novak@example.com")
-    assert not result["ok"]
+    assert result["code"] == "forbidden"
     assert "order" not in result
 
 
 def test_invalid_arguments_are_rejected() -> None:
     result = call("lookup_order", {"order_id": "abc"})
     assert not result["ok"]
-    assert "order_id" in result["error"]
+    assert result["code"] == "invalid_args"
 
 
 def test_unknown_tool_is_rejected() -> None:
     result = call("send_email", {})
     assert not result["ok"]
-    assert "Unknown tool" in result["error"]
+    assert result["code"] == "unknown_tool"
 
 
 def test_load_skill_rejects_path() -> None:

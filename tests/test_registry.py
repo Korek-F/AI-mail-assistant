@@ -11,19 +11,19 @@ def test_tool_schemas_list_all_tools() -> None:
 def test_execute_rejects_unknown_tool() -> None:
     result = execute_tool("send_email", "{}", SENDER)
     assert not result["ok"]
-    assert "Unknown tool" in result["error"]
+    assert result["code"] == "unknown_tool"
 
 
 def test_execute_rejects_invalid_json() -> None:
     result = execute_tool("lookup_order", "{order_id: 1042", SENDER)
     assert not result["ok"]
-    assert "not valid JSON" in result["error"]
+    assert result["code"] == "invalid_args"
 
 
 def test_execute_rejects_invalid_arguments() -> None:
     result = execute_tool("lookup_order", '{"order_id": "abc"}', SENDER)
     assert not result["ok"]
-    assert "Invalid arguments" in result["error"]
+    assert result["code"] == "invalid_args"
 
 
 def test_execute_uses_email_sender_not_model_arguments() -> None:

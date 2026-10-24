@@ -3,7 +3,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from agent_project.paths import SKILLS_DIR
-from agent_project.tools.base import Tool
+from agent_project.tools.base import Tool, error
 
 
 class LoadSkillArgs(BaseModel):
@@ -22,7 +22,7 @@ def list_skills() -> dict[str, str]:
 
 def load_skill(name: str) -> dict[str, Any]:
     if name not in list_skills():
-        return {"ok": False, "error": f"Unknown skill {name!r}."}
+        return error("not_found", f"Unknown skill {name!r}.")
     text = (SKILLS_DIR / f"{name}.md").read_text(encoding="utf-8")
     return {"ok": True, "skill": name, "instructions": text}
 

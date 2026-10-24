@@ -82,7 +82,7 @@ def test_invalid_json_is_rejected_before_mcp(tmp_path) -> None:
     bad["tool_calls"][0]["arguments"] = "{order_id: 1042"
     run(MockClient([bad, call("finish", FINISH)]), trace)
     result = read_trace(trace)[1]["payload"]["tool_calls"][0]["result"]
-    assert "not valid JSON" in result["error"]
+    assert result["code"] == "invalid_args"
 
 
 def test_invalid_tool_call_is_returned_as_observation(tmp_path) -> None:

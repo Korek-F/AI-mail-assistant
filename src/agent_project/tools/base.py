@@ -5,6 +5,10 @@ from typing import Any
 from pydantic import BaseModel
 
 
+def error(code: str, message: str) -> dict[str, Any]:
+    return {"ok": False, "code": code, "error": message}
+
+
 @dataclass(frozen=True)
 class Tool:
     description: str
