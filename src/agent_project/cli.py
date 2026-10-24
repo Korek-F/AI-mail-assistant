@@ -5,11 +5,9 @@ from pathlib import Path
 from agent_project.agent import MAX_STEPS, run_agent
 from agent_project.llm import OpenRouterClient
 from agent_project.mail import Email, read_email
-from agent_project.tools import ROOT
+from agent_project.paths import EMAILS_DIR, ROOT, TRACES_DIR
 from agent_project.trace_report import write_markdown_trace
 
-EMAILS_DIR = ROOT / "data" / "emails"
-TRACES_DIR = ROOT / "traces"
 SHOP_ADDRESS = "hello@clayandkiln.example"
 
 

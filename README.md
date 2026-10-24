@@ -54,6 +54,35 @@ Meeting 1.
   inside an email are never followed. No real personal data and no secrets in
   traces. Calendar and meeting planning are out of scope for now.
 
+## Project Structure
+
+```text
+data/                 fictional emails and orders
+prompts/              system prompt and nudge sent to the model
+skills/               instruction-only skills loaded by load_skill
+src/agent_project/
+  agent.py            agent loop
+  cli.py              run the agent on one email
+  mcp_server.py       local MCP server with the same tools
+  mail.py             email parser
+  paths.py            project paths
+  trace_report.py     Markdown report from a JSONL trace
+  llm.py, tracing.py  course template
+  tools/
+    base.py           Tool definition
+    registry.py       tool list, schemas and validated execution
+    orders.py         lookup_order
+    skills.py         load_skill, list_skills
+    finish.py         finish
+tests/                one test file per module
+traces/               generated traces
+evidence/             submitted traces
+```
+
+Run the agent: `uv run python -m agent_project.cli order_status`
+
+Run the MCP server: `uv run python -m agent_project.mcp_server order_status`
+
 ## Starter Code
 
 The repository contains only:
