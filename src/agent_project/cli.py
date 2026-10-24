@@ -1,10 +1,12 @@
 import argparse
+import asyncio
 from datetime import datetime
 from pathlib import Path
 
-from agent_project.agent import MAX_STEPS, run_agent
+from agent_project.agent import MAX_STEPS, RunResult, run_agent
 from agent_project.llm import OpenRouterClient
 from agent_project.mail import Email, read_email
+from agent_project.mcp_client import stdio_server
 from agent_project.paths import EMAILS_DIR, ROOT, TRACES_DIR
 from agent_project.trace_report import write_markdown_trace
 
@@ -37,6 +39,13 @@ def load_email(args: argparse.Namespace) -> Email:
         raise SystemExit(str(error)) from error
 
 
+async def run_with_mcp(email: Email, trace_path: Path, max_steps: int) -> RunResult:
+    async with stdio_server(email.sender) as session:
+        return await run_agent(
+            email, OpenRouterClient(), session, trace_path, max_steps
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Draft a reply to one email.")
     source = parser.add_mutually_exclusive_group(required=True)
@@ -55,7 +64,7 @@ def main() -> None:
     email = load_email(args)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     trace_path = TRACES_DIR / f"{stamp}_{email.path.stem}.jsonl"
-    result = run_agent(email, OpenRouterClient(), trace_path, args.max_steps)
+    result = asyncio.run(run_with_mcp(email, trace_path, args.max_steps))
     report_path = write_markdown_trace(trace_path)
 
     print(f"Status:  {result.status}")

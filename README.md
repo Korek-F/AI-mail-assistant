@@ -63,7 +63,8 @@ skills/               instruction-only skills loaded by load_skill
 src/agent_project/
   agent.py            agent loop
   cli.py              run the agent on one email
-  mcp_server.py       local MCP server with the same tools
+  mcp_server.py       local MCP server: lookup_order, load_skill
+  mcp_client.py       agent side: starts the server, lists and calls its tools
   mail.py             email parser
   paths.py            project paths
   trace_report.py     Markdown report from a JSONL trace
@@ -80,6 +81,11 @@ evidence/             submitted traces
 ```
 
 Run the agent: `uv run python -m agent_project.cli order_status`
+
+The CLI starts the MCP server over stdio for the email sender. The model gets
+`lookup_order` and `load_skill` from the server and calls them through MCP;
+`finish` stays local because it only ends the loop. Each tool call in the trace
+has `via: mcp` or `via: local`.
 
 Run the MCP server: `uv run python -m agent_project.mcp_server order_status`
 

@@ -3,10 +3,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from mcp import Client
+
 from agent_project.llm import ModelClient
 from agent_project.mail import Email
+from agent_project.mcp_client import LOCAL_TOOLS, call_tool, list_tool_schemas
 from agent_project.paths import PROMPTS_DIR
-from agent_project.tools import execute_tool, list_skills, tool_schemas
+from agent_project.tools import list_skills
 from agent_project.tracing import append_trace
 
 MAX_STEPS = 8
@@ -39,14 +42,15 @@ def build_messages(email: Email) -> list[dict[str, Any]]:
     ]
 
 
-def run_agent(
+async def run_agent(
     email: Email,
     client: ModelClient,
+    session: Client,
     trace_path: Path,
     max_steps: int = MAX_STEPS,
 ) -> RunResult:
     messages = build_messages(email)
-    tools = tool_schemas()
+    tools = await list_tool_schemas(session)
     cost = 0.0
     append_trace(
         trace_path,
@@ -86,7 +90,9 @@ def run_agent(
                 }
             )
             for call in calls:
-                result = execute_tool(call["name"], call["arguments"], email.sender)
+                result = await call_tool(
+                    session, call["name"], call["arguments"], email.sender
+                )
                 messages.append(
                     {
                         "role": "tool",
@@ -97,6 +103,7 @@ def run_agent(
                 records.append(
                     {
                         "name": call["name"],
+                        "via": "local" if call["name"] in LOCAL_TOOLS else "mcp",
                         "arguments": call["arguments"],
                         "result": result,
                     }

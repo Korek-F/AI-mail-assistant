@@ -1,8 +1,10 @@
 import asyncio
+import json
 from typing import Any
 
 from mcp import Client
 
+from agent_project.mcp_client import call_tool
 from agent_project.mcp_server import build_server
 
 SENDER = "anna.weber@example.com"
@@ -17,8 +19,9 @@ def run(sender: str, action: Any) -> Any:
 
 
 def call(name: str, arguments: dict, sender: str = SENDER) -> dict:
-    result = run(sender, lambda client: client.call_tool(name, arguments))
-    return result.structured_content
+    return run(
+        sender, lambda client: call_tool(client, name, json.dumps(arguments), sender)
+    )
 
 
 def test_lists_shared_tools() -> None:
@@ -38,10 +41,16 @@ def test_lookup_order_uses_server_sender() -> None:
     assert "order" not in result
 
 
-def test_invalid_arguments_go_through_shared_validation() -> None:
+def test_invalid_arguments_are_rejected() -> None:
     result = call("lookup_order", {"order_id": "abc"})
     assert not result["ok"]
-    assert "Invalid arguments" in result["error"]
+    assert "order_id" in result["error"]
+
+
+def test_unknown_tool_is_rejected() -> None:
+    result = call("send_email", {})
+    assert not result["ok"]
+    assert "Unknown tool" in result["error"]
 
 
 def test_load_skill_rejects_path() -> None:
