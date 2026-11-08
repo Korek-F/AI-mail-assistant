@@ -1,4 +1,3 @@
-import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from email.message import EmailMessage
@@ -7,11 +6,12 @@ from typing import Any
 
 from mcp import Client
 
+from agent_project.graph import GRAPH, Deps
 from agent_project.llm import ModelClient
 from agent_project.mail import Email
-from agent_project.mcp_client import LOCAL_TOOLS, call_tool, list_tool_schemas
+from agent_project.mcp_client import list_tool_schemas
 from agent_project.paths import PROMPTS_DIR
-from agent_project.tools import END_TOOLS, ToolContext, list_skills
+from agent_project.tools import ToolContext, list_skills
 from agent_project.tools.base import Mode
 from agent_project.tracing import append_trace
 
@@ -85,7 +85,6 @@ async def run_agent(
     nudge = NUDGE.format(ending=ending)
     messages = build_messages(email, ending)
     tools = await list_tool_schemas(session, mode)
-    cost = 0.0
     append_trace(
         trace_path,
         "run_start",
@@ -98,103 +97,38 @@ async def run_agent(
         },
     )
 
-    for step in range(1, max_steps + 1):
-        response = client.complete(messages, tools)
-        usage = response.get("usage") or {}
-        cost += usage.get("cost") or 0.0
-        calls = response.get("tool_calls") or []
-        finished = None
-        records = []
-
-        if calls:
-            messages.append(
-                {
-                    "role": "assistant",
-                    "content": response.get("text"),
-                    "tool_calls": [
-                        {
-                            "id": call["id"],
-                            "type": "function",
-                            "function": {
-                                "name": call["name"],
-                                "arguments": call["arguments"],
-                            },
-                        }
-                        for call in calls
-                    ],
-                }
-            )
-            for call in calls:
-                result = await call_tool(session, call["name"], call["arguments"], ctx)
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": call["id"],
-                        "content": json.dumps(result, ensure_ascii=False),
-                    }
-                )
-                records.append(
-                    {
-                        "name": call["name"],
-                        "via": "local" if call["name"] in LOCAL_TOOLS else "mcp",
-                        "arguments": call["arguments"],
-                        "result": result,
-                    }
-                )
-                if "choice" in result:
-                    append_trace(
-                        trace_path,
-                        "confirmation",
-                        {
-                            "to": ctx.sender,
-                            "subject": f"Re: {ctx.subject}",
-                            "text": result["reply"],
-                            "choice": result["choice"],
-                        },
-                    )
-                if call["name"] in END_TOOLS and result["ok"]:
-                    finished = result
-                    break
-        else:
-            messages.append({"role": "assistant", "content": response.get("text")})
-            messages.append({"role": "user", "content": nudge})
-
-        append_trace(
-            trace_path,
-            "step",
-            {
-                "step": step,
-                "model": response.get("model"),
-                "provider": response.get("provider"),
-                "retried_after": response.get("retried_after"),
-                "prompt_tokens": usage.get("prompt_tokens"),
-                "completion_tokens": usage.get("completion_tokens"),
-                "cost": usage.get("cost"),
-                "latency_ms": response.get("latency_ms"),
-                "text": response.get("text"),
-                "tool_calls": records,
-                "error": None if calls else "no tool call",
-                "nudge": None if calls else nudge,
-            },
-        )
-
-        if finished:
-            result = RunResult(
-                status="finished",
-                steps=step,
-                cost=cost,
-                outcome=finished["outcome"],
-                reply=finished.get("reply", ""),
-                note=finished.get("note", ""),
-                draft=finished.get("draft"),
-                sent=finished.get("sent"),
-                choice=finished.get("choice"),
-            )
-            append_trace(trace_path, "run_end", result.__dict__)
-            return result
-
-    result = RunResult(
-        status="error", steps=max_steps, cost=cost, error="step limit reached"
+    deps = Deps(client, session, ctx, trace_path, tools, nudge, max_steps)
+    state = await GRAPH.ainvoke(
+        {
+            "messages": messages,
+            "step": 0,
+            "cost": 0.0,
+            "response": None,
+            "finished": None,
+        },
+        {"recursion_limit": 2 * max_steps + 5},
+        context=deps,
     )
+
+    finished = state["finished"]
+    if finished:
+        result = RunResult(
+            status="finished",
+            steps=state["step"],
+            cost=state["cost"],
+            outcome=finished["outcome"],
+            reply=finished.get("reply", ""),
+            note=finished.get("note", ""),
+            draft=finished.get("draft"),
+            sent=finished.get("sent"),
+            choice=finished.get("choice"),
+        )
+    else:
+        result = RunResult(
+            status="error",
+            steps=state["step"],
+            cost=state["cost"],
+            error="step limit reached",
+        )
     append_trace(trace_path, "run_end", result.__dict__)
     return result
