@@ -1,4 +1,5 @@
 import asyncio
+import itertools
 import queue
 import sqlite3
 import threading
@@ -10,8 +11,12 @@ import streamlit as st
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-from agent_project.agent import run_agent, tool_context
-from agent_project.graph import build_graph
+from agent_project.agent import (
+    build_tool_context,
+    resume_agent_run,
+    start_agent_run,
+)
+from agent_project.graph import build_agent_graph
 from agent_project.llm import OpenRouterClient
 from agent_project.mail import read_email
 from agent_project.mcp_client import stdio_server
@@ -21,6 +26,7 @@ from agent_project.trace_report import write_markdown_trace
 ICONS = {
     "queued": "⏳",
     "running": "⚙️",
+    "waiting": "⏸️",
     "reply": "✉️",
     "needs_info": "❓",
     "no_reply": "🚫",
@@ -28,130 +34,202 @@ ICONS = {
 }
 
 
-def thread_config(thread_id: str) -> dict[str, Any]:
+def build_thread_config(thread_id: str) -> dict[str, Any]:
     return {"configurable": {"thread_id": thread_id}}
 
 
-async def process(graph, thread_id: str, path: Path) -> None:
-    email = read_email(path)
-    ctx = tool_context(email, "auto")
+def email_path_for_thread(thread_id: str) -> Path:
+    return EMAILS_DIR / f"{thread_id.split('_', 1)[1]}.txt"
+
+
+async def run_thread_job(
+    graph, thread_id: str, owner_decision: dict[str, str] | None
+) -> None:
+    email = read_email(email_path_for_thread(thread_id=thread_id))
+    tool_context = build_tool_context(email=email, mode="confirm")
     trace_path = TRACES_DIR / f"{thread_id}.jsonl"
-    async with stdio_server(ctx) as session:
-        await run_agent(
-            email,
-            OpenRouterClient(),
-            session,
-            trace_path,
-            ctx,
-            graph=graph,
-            thread_id=thread_id,
-        )
-    write_markdown_trace(trace_path)
+    async with stdio_server(ctx=tool_context) as mcp_session:
+        if owner_decision is None:
+            await start_agent_run(
+                email=email,
+                model_client=OpenRouterClient(),
+                mcp_session=mcp_session,
+                trace_path=trace_path,
+                tool_context=tool_context,
+                graph=graph,
+                thread_id=thread_id,
+            )
+        else:
+            await resume_agent_run(
+                owner_decision=owner_decision,
+                model_client=OpenRouterClient(),
+                mcp_session=mcp_session,
+                trace_path=trace_path,
+                tool_context=tool_context,
+                graph=graph,
+                thread_id=thread_id,
+            )
+    write_markdown_trace(trace_path=trace_path)
 
 
-class Worker:
+class BackgroundWorker:
     def __init__(self) -> None:
-        self.jobs: queue.Queue[tuple[str, Path]] = queue.Queue()
+        self.jobs: queue.PriorityQueue = queue.PriorityQueue()
+        self.job_order = itertools.count()
         self.status: dict[str, str] = {}
-        threading.Thread(target=asyncio.run, args=(self.serve(),), daemon=True).start()
+        threading.Thread(
+            target=asyncio.run, args=(self.process_queue(),), daemon=True
+        ).start()
 
-    def submit(self, path: Path) -> str:
-        thread_id = f"{datetime.now():%Y%m%d-%H%M%S-%f}_{path.stem}"
+    def enqueue_email(self, email_path: Path) -> str:
+        thread_id = f"{datetime.now():%Y%m%d-%H%M%S-%f}_{email_path.stem}"
         self.status[thread_id] = "queued"
-        self.jobs.put((thread_id, path))
+        self.jobs.put((1, next(self.job_order), thread_id, None))
         return thread_id
 
-    async def serve(self) -> None:
-        async with AsyncSqliteSaver.from_conn_string(str(CHECKPOINTS_PATH)) as saver:
-            graph = build_graph(saver)
+    def enqueue_decision(self, thread_id: str, owner_decision: dict[str, str]) -> None:
+        self.status[thread_id] = "queued"
+        self.jobs.put((0, next(self.job_order), thread_id, owner_decision))
+
+    async def process_queue(self) -> None:
+        async with AsyncSqliteSaver.from_conn_string(
+            str(CHECKPOINTS_PATH)
+        ) as checkpointer:
+            graph = build_agent_graph(checkpointer=checkpointer)
             while True:
-                thread_id, path = await asyncio.to_thread(self.jobs.get)
+                _, _, thread_id, owner_decision = await asyncio.to_thread(self.jobs.get)
                 self.status[thread_id] = "running"
                 try:
-                    await process(graph, thread_id, path)
+                    await run_thread_job(
+                        graph=graph,
+                        thread_id=thread_id,
+                        owner_decision=owner_decision,
+                    )
                     del self.status[thread_id]
                 except Exception as exc:
                     self.status[thread_id] = f"error: {exc}"
 
 
 @st.cache_resource
-def worker() -> Worker:
+def get_worker() -> BackgroundWorker:
     CHECKPOINTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    return Worker()
+    return BackgroundWorker()
 
 
 @st.cache_resource
-def reader():
+def get_read_only_graph():
     CHECKPOINTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    saver = SqliteSaver(sqlite3.connect(CHECKPOINTS_PATH, check_same_thread=False))
-    saver.setup()
-    return build_graph(saver)
+    connection = sqlite3.connect(CHECKPOINTS_PATH, check_same_thread=False)
+    checkpointer = SqliteSaver(conn=connection)
+    checkpointer.setup()
+    return build_agent_graph(checkpointer=checkpointer)
 
 
-def thread_ids(graph) -> list[str]:
+def list_thread_ids(graph) -> list[str]:
     saved = {
-        c.config["configurable"]["thread_id"] for c in graph.checkpointer.list(None)
+        checkpoint.config["configurable"]["thread_id"]
+        for checkpoint in graph.checkpointer.list(None)
     }
-    return sorted(saved | worker().status.keys(), reverse=True)
+    return sorted(saved | get_worker().status.keys(), reverse=True)
 
 
-def thread_status(graph, thread_id: str) -> str:
-    if thread_id in worker().status:
-        return worker().status[thread_id]
-    finished = graph.get_state(thread_config(thread_id)).values.get("finished")
-    return finished["outcome"] if finished else "stopped"
+def get_thread_status(graph, thread_id: str) -> str:
+    if thread_id in get_worker().status:
+        return get_worker().status[thread_id]
+    snapshot = graph.get_state(build_thread_config(thread_id=thread_id))
+    finished = snapshot.values.get("finished")
+    if finished:
+        return finished["outcome"]
+    return "waiting" if "review" in snapshot.next else "stopped"
 
 
-def label(thread_id: str, status: str) -> str:
-    stamp, name = thread_id.split("_", 1)
+def format_thread_label(thread_id: str, status: str) -> str:
+    stamp, email_name = thread_id.split("_", 1)
     time = stamp[9:15]
     icon = ICONS.get(status, "❌")
-    return f"{icon} {name} · {time[:2]}:{time[2:4]}:{time[4:]}"
+    return f"{icon} {email_name} · {time[:2]}:{time[2:4]}:{time[4:]}"
 
 
-def show_log(messages: list[dict[str, Any]]) -> None:
-    results = {m["tool_call_id"]: m["content"] for m in messages if m["role"] == "tool"}
+def render_agent_log(messages: list[dict[str, Any]]) -> None:
+    tool_results = {
+        message["tool_call_id"]: message["content"]
+        for message in messages
+        if message["role"] == "tool"
+    }
     for message in messages[2:]:
         if message["role"] != "assistant":
             continue
         if message.get("content"):
             st.markdown(message["content"])
-        for call in message.get("tool_calls", []):
-            function = call["function"]
+        for tool_call in message.get("tool_calls", []):
+            function = tool_call["function"]
             st.code(
                 f"{function['name']}({function['arguments']})\n"
-                f"→ {results.get(call['id'], '...')}",
+                f"→ {tool_results.get(tool_call['id'], '...')}",
                 language=None,
                 wrap_lines=True,
             )
 
 
-def show_email(messages: list[dict[str, Any]]) -> None:
+def render_customer_email(messages: list[dict[str, Any]]) -> None:
     content = messages[1]["content"]
     st.text(content.split("<email>\n", 1)[1].rsplit("\n</email>", 1)[0])
 
 
-def show_result(finished: dict[str, Any] | None, status: str) -> None:
+def render_reply_panel(
+    thread_id: str, state_values: dict[str, Any], status: str
+) -> None:
+    finished = state_values.get("finished")
+    proposal = state_values.get("proposal")
+    worker = get_worker()
+    if status == "waiting" and proposal:
+        st.markdown(f"**Outcome:** `{proposal['outcome']}`")
+        st.text(proposal["reply"])
+        send_column, reject_column = st.columns(2)
+        if send_column.button("Send", key=f"send_{thread_id}", type="primary"):
+            worker.enqueue_decision(
+                thread_id=thread_id, owner_decision={"action": "send"}
+            )
+        if reject_column.button("Reject", key=f"reject_{thread_id}"):
+            worker.enqueue_decision(
+                thread_id=thread_id, owner_decision={"action": "reject"}
+            )
+        feedback = st.text_area("What should change?", key=f"feedback_{thread_id}")
+        if st.button("Revise", key=f"revise_{thread_id}"):
+            if feedback.strip():
+                worker.enqueue_decision(
+                    thread_id=thread_id,
+                    owner_decision={"action": "revise", "feedback": feedback},
+                )
+            else:
+                st.warning("Write what should change first.")
+        return
     if not finished:
         st.info(status)
         return
     st.markdown(f"**Outcome:** `{finished['outcome']}`")
+    if finished.get("choice"):
+        st.markdown(f"**Decision:** {finished['choice']}")
     if finished.get("reply"):
         st.text(finished["reply"])
     if finished.get("note"):
         st.caption(finished["note"])
-    if finished.get("draft"):
-        st.caption(f"Draft: output/drafts/{finished['draft']}")
+    if finished.get("sent"):
+        st.caption(f"Sent: sent/{finished['sent']}")
 
 
 @st.fragment(run_every=2)
-def inbox(graph) -> None:
-    ids = thread_ids(graph)
-    statuses = {thread_id: thread_status(graph, thread_id) for thread_id in ids}
+def render_inbox(graph) -> None:
+    thread_ids = list_thread_ids(graph=graph)
+    statuses = {
+        thread_id: get_thread_status(graph=graph, thread_id=thread_id)
+        for thread_id in thread_ids
+    }
     with st.sidebar:
         st.header("Threads")
-        for thread_id in ids:
-            if st.button(label(thread_id, statuses[thread_id]), key=thread_id):
+        for thread_id in thread_ids:
+            label = format_thread_label(thread_id=thread_id, status=statuses[thread_id])
+            if st.button(label, key=thread_id):
                 st.session_state.selected = thread_id
 
     selected = st.session_state.get("selected")
@@ -160,29 +238,33 @@ def inbox(graph) -> None:
         return
 
     status = statuses.get(selected, "queued")
-    values = graph.get_state(thread_config(selected)).values
-    messages = values.get("messages", [])
+    state_values = graph.get_state(build_thread_config(thread_id=selected)).values
+    messages = state_values.get("messages", [])
     log_column, side_column = st.columns([3, 2])
     with log_column:
         st.subheader("Agent")
-        st.caption(f"{label(selected, status)} · {status}")
-        show_log(messages)
+        st.caption(
+            f"{format_thread_label(thread_id=selected, status=status)} · {status}"
+        )
+        render_agent_log(messages=messages)
     with side_column:
         st.subheader("Customer email")
         if messages:
-            show_email(messages)
+            render_customer_email(messages=messages)
         st.subheader("Proposed reply")
-        show_result(values.get("finished"), status)
+        render_reply_panel(thread_id=selected, state_values=state_values, status=status)
 
 
 def main() -> None:
     st.set_page_config(page_title="Mail assistant", layout="wide")
     with st.sidebar:
         st.header("Send an email in")
-        for path in sorted(EMAILS_DIR.glob("*.txt")):
-            if st.button(path.stem, key=f"send_{path.stem}"):
-                st.session_state.selected = worker().submit(path)
-    inbox(reader())
+        for email_path in sorted(EMAILS_DIR.glob("*.txt")):
+            if st.button(email_path.stem, key=f"in_{email_path.stem}"):
+                st.session_state.selected = get_worker().enqueue_email(
+                    email_path=email_path
+                )
+    render_inbox(graph=get_read_only_graph())
 
 
 main()

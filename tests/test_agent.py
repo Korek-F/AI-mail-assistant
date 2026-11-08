@@ -1,6 +1,5 @@
 import asyncio
 import json
-from email.message import EmailMessage
 from pathlib import Path
 
 import pytest
@@ -8,8 +7,13 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from mcp import Client
 
 from agent_project import MockClient
-from agent_project.agent import RunResult, run_agent, tool_context
-from agent_project.graph import build_graph
+from agent_project.agent import (
+    RunResult,
+    build_tool_context,
+    resume_agent_run,
+    start_agent_run,
+)
+from agent_project.graph import build_agent_graph
 from agent_project.mail import read_email
 from agent_project.mcp_server import build_server
 
@@ -37,19 +41,29 @@ def text(content: str) -> dict:
     return {"text": content, "tool_calls": [], "usage": {"cost": 0.001}}
 
 
+SEND = {"action": "send"}
+REJECT = {"action": "reject"}
+REVISE = {"action": "revise", "feedback": "Make it shorter."}
+
+
 class FakeUser:
-    def __init__(self, choice: str) -> None:
-        self.choice = choice
-        self.shown: list[EmailMessage] = []
-        self.sent: list[EmailMessage] = []
+    def __init__(self, *decisions: dict) -> None:
+        self.decisions = list(decisions)
+        self.shown: list[str] = []
 
-    def confirm(self, message: EmailMessage) -> str:
-        self.shown.append(message)
-        return self.choice
+    def decide(self, result: RunResult) -> dict:
+        self.shown.append(result.reply)
+        return self.decisions.pop(0)
 
-    def mailer(self, message: EmailMessage) -> str:
-        self.sent.append(message)
-        return "sent.eml"
+
+class RecordingClient(MockClient):
+    def __init__(self, responses: list[dict]) -> None:
+        super().__init__(responses)
+        self.seen: list[list[dict]] = []
+
+    def complete(self, messages, tools=None) -> dict:
+        self.seen.append(list(messages))
+        return super().complete(messages, tools)
 
 
 @pytest.fixture(autouse=True)
@@ -59,22 +73,57 @@ def drafts_dir(tmp_path, monkeypatch) -> Path:
     return path
 
 
+@pytest.fixture(autouse=True)
+def sent_dir(tmp_path, monkeypatch) -> Path:
+    path = tmp_path / "sent"
+    monkeypatch.setattr("agent_project.tools.replies.SENT_DIR", path)
+    return path
+
+
 def run(
     responses: list[dict],
     trace: Path,
     mode: str = "confirm",
     user: FakeUser | None = None,
+    client: MockClient | None = None,
     **kwargs,
 ) -> RunResult:
     email = read_email(EMAIL)
-    user = user or FakeUser("reject")
+    user = user or FakeUser(REJECT)
+    model_client = client or MockClient(responses)
+    tool_context = build_tool_context(email=email, mode=mode)
+    checkpoints = str(trace.with_suffix(".sqlite"))
 
     async def main() -> RunResult:
-        async with Client(build_server(tool_context(email, "auto"))) as session:
-            ctx = tool_context(email, mode, user.confirm, user.mailer)
-            return await run_agent(
-                email, MockClient(responses), session, trace, ctx, **kwargs
+        async with (
+            AsyncSqliteSaver.from_conn_string(checkpoints) as checkpointer,
+            Client(
+                build_server(build_tool_context(email=email, mode="auto"))
+            ) as mcp_session,
+        ):
+            graph = build_agent_graph(checkpointer=checkpointer)
+            result = await start_agent_run(
+                email=email,
+                model_client=model_client,
+                mcp_session=mcp_session,
+                trace_path=trace,
+                tool_context=tool_context,
+                graph=graph,
+                thread_id="t",
+                **kwargs,
             )
+            while result.status == "waiting":
+                result = await resume_agent_run(
+                    owner_decision=user.decide(result),
+                    model_client=model_client,
+                    mcp_session=mcp_session,
+                    trace_path=trace,
+                    tool_context=tool_context,
+                    graph=graph,
+                    thread_id="t",
+                    **kwargs,
+                )
+            return result
 
     return asyncio.run(main())
 
@@ -87,58 +136,121 @@ def tool_names(trace: Path) -> list[str]:
     return [t["function"]["name"] for t in read_trace(trace)[0]["payload"]["tools"]]
 
 
-def test_confirm_send(tmp_path) -> None:
+def test_confirm_send(tmp_path, sent_dir) -> None:
     trace = tmp_path / "trace.jsonl"
-    user = FakeUser("send")
+    user = FakeUser(SEND)
     result = run(
         [call("lookup_order", LOOKUP), call("send_reply", REPLY)], trace, user=user
     )
 
     assert result.status == "finished"
     assert result.choice == "send"
-    assert result.sent == "sent.eml"
-    message = user.sent[0]
-    assert message["To"] == "anna.weber@example.com"
-    assert message["Subject"].startswith("Re: ")
-    assert message.get_content().strip() == REPLY["text"]
+    text = (sent_dir / result.sent).read_text(encoding="utf-8")
+    assert "To: anna.weber@example.com" in text
+    assert "Subject: Re: " in text
+    assert REPLY["text"] in text
     records = read_trace(trace)
     events = [r["event"] for r in records]
-    assert events == ["run_start", "step", "confirmation", "step", "run_end"]
-    assert records[2]["payload"]["choice"] == "send"
+    assert events == ["run_start", "step", "step", "review", "run_end"]
+    assert records[3]["payload"]["action"] == "send"
     assert records[1]["payload"]["tool_calls"][0]["via"] == "mcp"
-    assert records[3]["payload"]["tool_calls"][0]["via"] == "local"
+    assert records[2]["payload"]["tool_calls"][0]["via"] == "local"
 
 
-def test_confirm_save_draft(tmp_path, drafts_dir) -> None:
+def test_confirm_reject_writes_nothing(tmp_path, drafts_dir, sent_dir) -> None:
     trace = tmp_path / "trace.jsonl"
-    user = FakeUser("draft")
-    result = run([call("send_reply", REPLY)], trace, user=user)
-
-    assert result.choice == "draft"
-    assert (drafts_dir / result.draft).is_file()
-    assert not user.sent
-
-
-def test_confirm_reject_writes_nothing(tmp_path, drafts_dir) -> None:
-    trace = tmp_path / "trace.jsonl"
-    user = FakeUser("reject")
-    result = run([call("send_reply", REPLY)], trace, user=user)
+    result = run([call("send_reply", REPLY)], trace, user=FakeUser(REJECT))
 
     assert result.status == "finished"
     assert result.choice == "reject"
-    assert not user.sent
+    assert not sent_dir.exists()
     assert not drafts_dir.exists()
 
 
-def test_only_one_reply_per_run(tmp_path) -> None:
+def test_only_one_reply_per_run(tmp_path, sent_dir) -> None:
     trace = tmp_path / "trace.jsonl"
-    user = FakeUser("send")
+    user = FakeUser(SEND)
     twice = call("send_reply", REPLY)
     twice["tool_calls"].append({**twice["tool_calls"][0], "id": "call_2"})
     run([twice], trace, user=user)
 
     assert len(user.shown) == 1
-    assert len(user.sent) == 1
+    assert len(list(sent_dir.iterdir())) == 1
+
+
+def test_revise_sends_feedback_to_model_and_asks_again(tmp_path, sent_dir) -> None:
+    trace = tmp_path / "trace.jsonl"
+    user = FakeUser(REVISE, SEND)
+    second = {"outcome": "reply", "text": "Shipped."}
+    client = RecordingClient([call("send_reply", REPLY), call("send_reply", second)])
+    result = run([], trace, user=user, client=client)
+
+    assert user.shown == [REPLY["text"], "Shipped."]
+    assert result.reply == "Shipped."
+    feedback = json.loads(client.seen[1][-1]["content"])
+    assert feedback["owner_feedback"] == "Make it shorter."
+    reviews = [r["payload"] for r in read_trace(trace) if r["event"] == "review"]
+    assert [r["action"] for r in reviews] == ["revise", "send"]
+
+
+def test_revise_at_step_limit_ends_with_error(tmp_path) -> None:
+    trace = tmp_path / "trace.jsonl"
+    result = run([call("send_reply", REPLY)], trace, user=FakeUser(REVISE), max_steps=1)
+
+    assert result.status == "error"
+    assert result.error == "step limit reached"
+
+
+def test_pause_does_not_repeat_tool_calls(tmp_path) -> None:
+    trace = tmp_path / "trace.jsonl"
+    both = call("lookup_order", LOOKUP)
+    both["tool_calls"] += call("send_reply", REPLY)["tool_calls"]
+    run([both], trace, user=FakeUser(SEND))
+
+    steps = [r for r in read_trace(trace) if r["event"] == "step"]
+    assert len(steps) == 1
+
+
+def test_resume_after_restart(tmp_path, sent_dir) -> None:
+    trace = tmp_path / "trace.jsonl"
+    checkpoints = str(tmp_path / "checkpoints.sqlite")
+    email = read_email(EMAIL)
+    tool_context = build_tool_context(email=email, mode="confirm")
+
+    async def start() -> RunResult:
+        async with (
+            AsyncSqliteSaver.from_conn_string(checkpoints) as checkpointer,
+            Client(build_server(tool_context)) as mcp_session,
+        ):
+            return await start_agent_run(
+                email=email,
+                model_client=MockClient([call("send_reply", REPLY)]),
+                mcp_session=mcp_session,
+                trace_path=trace,
+                tool_context=tool_context,
+                graph=build_agent_graph(checkpointer=checkpointer),
+                thread_id="t",
+            )
+
+    async def resume() -> RunResult:
+        async with (
+            AsyncSqliteSaver.from_conn_string(checkpoints) as checkpointer,
+            Client(build_server(tool_context)) as mcp_session,
+        ):
+            return await resume_agent_run(
+                owner_decision=SEND,
+                model_client=MockClient([]),
+                mcp_session=mcp_session,
+                trace_path=trace,
+                tool_context=tool_context,
+                graph=build_agent_graph(checkpointer=checkpointer),
+                thread_id="t",
+            )
+
+    assert asyncio.run(start()).status == "waiting"
+    result = asyncio.run(resume())
+    assert result.choice == "send"
+    assert (sent_dir / result.sent).is_file()
 
 
 def test_tool_schemas_per_mode(tmp_path) -> None:
@@ -168,7 +280,7 @@ def test_auto_mode_saves_draft_and_ends(tmp_path, drafts_dir) -> None:
 
 def test_auto_mode_rejects_send_reply_and_agent_changes_plan(tmp_path) -> None:
     trace = tmp_path / "trace.jsonl"
-    user = FakeUser("send")
+    user = FakeUser(SEND)
     responses = [call("send_reply", REPLY), call("save_draft", REPLY)]
     result = run(responses, trace, mode="auto", user=user)
 
@@ -237,25 +349,27 @@ def test_step_limit(tmp_path) -> None:
 
 def test_run_is_saved_in_sqlite_checkpoint(tmp_path) -> None:
     email = read_email(EMAIL)
-    ctx = tool_context(email, "auto")
+    tool_context = build_tool_context(email=email, mode="auto")
     config = {"configurable": {"thread_id": "t1"}}
 
     async def main() -> dict:
         path = str(tmp_path / "checkpoints.sqlite")
-        async with AsyncSqliteSaver.from_conn_string(path) as saver:
-            graph = build_graph(saver)
-            async with Client(build_server(ctx)) as session:
-                await run_agent(
-                    email,
-                    MockClient([call("finish", NO_REPLY)]),
-                    session,
-                    tmp_path / "trace.jsonl",
-                    ctx,
+        async with AsyncSqliteSaver.from_conn_string(path) as checkpointer:
+            graph = build_agent_graph(checkpointer=checkpointer)
+            async with Client(build_server(tool_context)) as mcp_session:
+                await start_agent_run(
+                    email=email,
+                    model_client=MockClient([call("finish", NO_REPLY)]),
+                    mcp_session=mcp_session,
+                    trace_path=tmp_path / "trace.jsonl",
+                    tool_context=tool_context,
                     graph=graph,
                     thread_id="t1",
                 )
-        async with AsyncSqliteSaver.from_conn_string(path) as saver:
-            state = await build_graph(saver).aget_state(config)
+        async with AsyncSqliteSaver.from_conn_string(path) as checkpointer:
+            state = await build_agent_graph(checkpointer=checkpointer).aget_state(
+                config
+            )
         return state.values
 
     values = asyncio.run(main())

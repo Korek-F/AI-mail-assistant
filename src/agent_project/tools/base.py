@@ -1,6 +1,5 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from email.message import EmailMessage
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -18,8 +17,6 @@ class ToolContext:
     subject: str
     name: str
     mode: Mode = "auto"
-    confirm: Callable[[EmailMessage], str] | None = None
-    mailer: Callable[[EmailMessage], str] | None = None
 
 
 @dataclass(frozen=True)

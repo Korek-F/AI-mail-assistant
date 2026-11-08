@@ -1,19 +1,35 @@
 import argparse
 import asyncio
 from datetime import datetime
-from email.message import EmailMessage
 from pathlib import Path
 
-from agent_project.agent import MAX_STEPS, RunResult, run_agent, tool_context
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+
+from agent_project.agent import (
+    MAX_STEPS,
+    RunResult,
+    build_tool_context,
+    resume_agent_run,
+    start_agent_run,
+)
+from agent_project.graph import build_agent_graph
 from agent_project.llm import OpenRouterClient
 from agent_project.mail import Email, read_email
 from agent_project.mcp_client import stdio_server
-from agent_project.paths import DRAFTS_DIR, EMAILS_DIR, ROOT, SENT_DIR, TRACES_DIR
+from agent_project.paths import (
+    CHECKPOINTS_PATH,
+    DRAFTS_DIR,
+    EMAILS_DIR,
+    ROOT,
+    SENT_DIR,
+    TRACES_DIR,
+)
+from agent_project.tools import ToolContext
 from agent_project.tools.base import Mode
-from agent_project.tools.replies import SHOP_ADDRESS, file_mailer
+from agent_project.tools.replies import SHOP_ADDRESS
 from agent_project.trace_report import write_markdown_trace
 
-CHOICES = {"s": "send", "d": "draft", "r": "reject"}
+CHOICES = {"s": "send", "r": "reject", "c": "revise"}
 
 
 def load_email(args: argparse.Namespace) -> Email:
@@ -42,30 +58,64 @@ def load_email(args: argparse.Namespace) -> Email:
         raise SystemExit(str(error)) from error
 
 
-def ask_user(message: EmailMessage) -> str:
+def ask_owner_for_decision(
+    run_result: RunResult, tool_context: ToolContext
+) -> dict[str, str]:
     print("\n--- Proposed reply ---")
-    print(f"To:      {message['To']}")
-    print(f"Subject: {message['Subject']}\n")
-    print(message.get_content().rstrip())
+    print(f"To:      {tool_context.sender}")
+    print(f"Subject: Re: {tool_context.subject}\n")
+    print(run_result.reply.rstrip())
     print("----------------------")
     while True:
         try:
-            key = input("[s]end / [d]raft / [r]eject: ").strip().lower()
+            key = input("[s]end / [r]eject / [c]hange: ").strip().lower()
+            if key == "c":
+                feedback = input("What should change? ").strip()
+                if feedback:
+                    return {"action": "revise", "feedback": feedback}
+            elif key in CHOICES:
+                return {"action": CHOICES[key]}
         except (EOFError, KeyboardInterrupt):
             print()
-            return "reject"
-        if key in CHOICES:
-            return CHOICES[key]
+            return {"action": "reject"}
 
 
-async def run_with_mcp(
+async def run_email_with_mcp(
     email: Email, trace_path: Path, max_steps: int, mode: Mode
 ) -> RunResult:
-    ctx = tool_context(email, mode, ask_user, file_mailer(email.path.stem))
-    async with stdio_server(ctx) as session:
-        return await run_agent(
-            email, OpenRouterClient(), session, trace_path, ctx, max_steps
+    tool_context = build_tool_context(email=email, mode=mode)
+    model_client = OpenRouterClient()
+    thread_id = trace_path.stem
+    CHECKPOINTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    async with (
+        AsyncSqliteSaver.from_conn_string(str(CHECKPOINTS_PATH)) as checkpointer,
+        stdio_server(ctx=tool_context) as mcp_session,
+    ):
+        graph = build_agent_graph(checkpointer=checkpointer)
+        run_result = await start_agent_run(
+            email=email,
+            model_client=model_client,
+            mcp_session=mcp_session,
+            trace_path=trace_path,
+            tool_context=tool_context,
+            graph=graph,
+            thread_id=thread_id,
+            max_steps=max_steps,
         )
+        while run_result.status == "waiting":
+            run_result = await resume_agent_run(
+                owner_decision=ask_owner_for_decision(
+                    run_result=run_result, tool_context=tool_context
+                ),
+                model_client=model_client,
+                mcp_session=mcp_session,
+                trace_path=trace_path,
+                tool_context=tool_context,
+                graph=graph,
+                thread_id=thread_id,
+                max_steps=max_steps,
+            )
+        return run_result
 
 
 def main() -> None:
@@ -87,7 +137,11 @@ def main() -> None:
     email = load_email(args)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     trace_path = TRACES_DIR / f"{stamp}_{email.path.stem}.jsonl"
-    result = asyncio.run(run_with_mcp(email, trace_path, args.max_steps, args.mode))
+    result = asyncio.run(
+        run_email_with_mcp(
+            email=email, trace_path=trace_path, max_steps=args.max_steps, mode=args.mode
+        )
+    )
     report_path = write_markdown_trace(trace_path)
 
     print(f"Status:  {result.status}")

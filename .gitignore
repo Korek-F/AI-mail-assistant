@@ -13,3 +13,4 @@ build/
 .cache/
 output/
 sent/
+traces/

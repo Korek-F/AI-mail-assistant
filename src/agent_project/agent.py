@@ -1,12 +1,11 @@
-from collections.abc import Callable
 from dataclasses import dataclass
-from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 
+from langgraph.types import Command
 from mcp import Client
 
-from agent_project.graph import GRAPH, Deps
+from agent_project.graph import RunDependencies
 from agent_project.llm import ModelClient
 from agent_project.mail import Email
 from agent_project.mcp_client import list_tool_schemas
@@ -40,23 +39,16 @@ class RunResult:
     error: str | None = None
 
 
-def tool_context(
-    email: Email,
-    mode: Mode,
-    confirm: Callable[[EmailMessage], str] | None = None,
-    mailer: Callable[[EmailMessage], str] | None = None,
-) -> ToolContext:
+def build_tool_context(email: Email, mode: Mode) -> ToolContext:
     return ToolContext(
         sender=email.sender,
         subject=email.subject,
         name=email.path.stem,
         mode=mode,
-        confirm=confirm,
-        mailer=mailer,
     )
 
 
-def build_messages(email: Email, ending: str) -> list[dict[str, Any]]:
+def build_initial_messages(email: Email, ending: str) -> list[dict[str, Any]]:
     skills = "\n".join(f"- {name}: {text}" for name, text in list_skills().items())
     content = (
         "Email to handle:\n<email>\n"
@@ -72,48 +64,46 @@ def build_messages(email: Email, ending: str) -> list[dict[str, Any]]:
     ]
 
 
-async def run_agent(
-    email: Email,
-    client: ModelClient,
-    session: Client,
+async def prepare_run_dependencies(
+    model_client: ModelClient,
+    mcp_session: Client,
     trace_path: Path,
-    ctx: ToolContext,
-    max_steps: int = MAX_STEPS,
-    graph=GRAPH,
-    thread_id: str | None = None,
-) -> RunResult:
-    mode = ctx.mode
-    ending = load_prompt(f"ending_{mode}")
-    nudge = NUDGE.format(ending=ending)
-    messages = build_messages(email, ending)
-    tools = await list_tool_schemas(session, mode)
-    append_trace(
-        trace_path,
-        "run_start",
-        {
-            "email": email.path.name,
-            "mode": mode,
-            "max_steps": max_steps,
-            "messages": messages,
-            "tools": tools,
-        },
-    )
-    deps = Deps(client, session, ctx, trace_path, tools, nudge, max_steps)
-    config = {"recursion_limit": 2 * max_steps + 5}
-    if thread_id:
-        config["configurable"] = {"thread_id": thread_id}
-    state = await graph.ainvoke(
-        {
-            "messages": messages,
-            "step": 0,
-            "cost": 0.0,
-            "response": None,
-            "finished": None,
-        },
-        config,
-        context=deps,
+    tool_context: ToolContext,
+    max_steps: int,
+) -> RunDependencies:
+    tool_schemas = await list_tool_schemas(mcp_session, tool_context.mode)
+    nudge = NUDGE.format(ending=load_prompt(f"ending_{tool_context.mode}"))
+    return RunDependencies(
+        model_client=model_client,
+        mcp_session=mcp_session,
+        tool_context=tool_context,
+        trace_path=trace_path,
+        tool_schemas=tool_schemas,
+        nudge=nudge,
+        max_steps=max_steps,
     )
 
+
+async def run_graph_until_pause_or_end(
+    graph,
+    graph_input: Any,
+    run_dependencies: RunDependencies,
+    thread_id: str | None,
+) -> RunResult:
+    config = {"recursion_limit": 2 * run_dependencies.max_steps + 5}
+    if thread_id:
+        config["configurable"] = {"thread_id": thread_id}
+    state = await graph.ainvoke(graph_input, config, context=run_dependencies)
+
+    if state.get("__interrupt__"):
+        proposal = state["proposal"]
+        return RunResult(
+            status="waiting",
+            steps=state["step"],
+            cost=state["cost"],
+            outcome=proposal["outcome"],
+            reply=proposal["reply"],
+        )
     finished = state["finished"]
     if finished:
         result = RunResult(
@@ -134,5 +124,77 @@ async def run_agent(
             cost=state["cost"],
             error="step limit reached",
         )
-    append_trace(trace_path, "run_end", result.__dict__)
+    append_trace(run_dependencies.trace_path, "run_end", result.__dict__)
     return result
+
+
+async def start_agent_run(
+    email: Email,
+    model_client: ModelClient,
+    mcp_session: Client,
+    trace_path: Path,
+    tool_context: ToolContext,
+    graph,
+    thread_id: str | None = None,
+    max_steps: int = MAX_STEPS,
+) -> RunResult:
+    run_dependencies = await prepare_run_dependencies(
+        model_client=model_client,
+        mcp_session=mcp_session,
+        trace_path=trace_path,
+        tool_context=tool_context,
+        max_steps=max_steps,
+    )
+    messages = build_initial_messages(
+        email=email, ending=load_prompt(f"ending_{tool_context.mode}")
+    )
+    append_trace(
+        trace_path,
+        "run_start",
+        {
+            "email": email.path.name,
+            "mode": tool_context.mode,
+            "max_steps": max_steps,
+            "messages": messages,
+            "tools": run_dependencies.tool_schemas,
+        },
+    )
+    initial_state = {
+        "messages": messages,
+        "step": 0,
+        "cost": 0.0,
+        "response": None,
+        "finished": None,
+        "proposal": None,
+    }
+    return await run_graph_until_pause_or_end(
+        graph=graph,
+        graph_input=initial_state,
+        run_dependencies=run_dependencies,
+        thread_id=thread_id,
+    )
+
+
+async def resume_agent_run(
+    owner_decision: dict[str, str],
+    model_client: ModelClient,
+    mcp_session: Client,
+    trace_path: Path,
+    tool_context: ToolContext,
+    graph,
+    thread_id: str,
+    max_steps: int = MAX_STEPS,
+) -> RunResult:
+    run_dependencies = await prepare_run_dependencies(
+        model_client=model_client,
+        mcp_session=mcp_session,
+        trace_path=trace_path,
+        tool_context=tool_context,
+        max_steps=max_steps,
+    )
+    return await run_graph_until_pause_or_end(
+        graph=graph,
+        graph_input=Command(resume=owner_decision),
+        run_dependencies=run_dependencies,
+        thread_id=thread_id,
+    )

@@ -7,7 +7,6 @@ from agent_project.tools.replies import (
     SHOP_ADDRESS,
     build_message,
     file_mailer,
-    send_reply,
 )
 
 CTX = ToolContext(
@@ -23,10 +22,6 @@ def test_message_headers_come_from_context() -> None:
     assert message["From"] == SHOP_ADDRESS
     assert message["To"] == "anna.weber@example.com"
     assert message["Subject"] == "Re: Where is my order?"
-
-
-def test_send_reply_without_user_is_not_allowed() -> None:
-    assert send_reply("reply", "Hi", CTX)["code"] == "not_allowed"
 
 
 def test_file_mailer_writes_eml(tmp_path, monkeypatch) -> None:

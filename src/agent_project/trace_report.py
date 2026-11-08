@@ -140,6 +140,14 @@ def _result(end: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _owner_reviews(reviews: list[dict[str, Any]]) -> list[str]:
+    lines = ["## Owner reviews", ""]
+    for number, review in enumerate(reviews, 1):
+        feedback = f": {review['feedback']}" if review.get("feedback") else ""
+        lines.append(f"{number}. {review['action']}{feedback}")
+    return lines
+
+
 def write_markdown_trace(trace_path: Path) -> Path:
     records = [
         json.loads(line) for line in trace_path.read_text(encoding="utf-8").splitlines()
@@ -147,6 +155,7 @@ def write_markdown_trace(trace_path: Path) -> Path:
     start = next(r for r in records if r["event"] == "run_start")
     steps = [r["payload"] for r in records if r["event"] == "step"]
     end = next((r["payload"] for r in records if r["event"] == "run_end"), None)
+    reviews = [r["payload"] for r in records if r["event"] == "review"]
 
     lines = [
         f"# Trace: {start['payload']['email']}",
@@ -160,6 +169,7 @@ def write_markdown_trace(trace_path: Path) -> Path:
         "",
         *_tools(start["payload"]),
         "",
+        *(_owner_reviews(reviews) + [""] if reviews else []),
         *(_result(end) if end else []),
     ]
 

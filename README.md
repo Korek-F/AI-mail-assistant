@@ -92,10 +92,12 @@ uv run python -m agent_project.cli order_status --mode confirm
 ```
 
 `auto` needs no human: the run ends by saving a draft to `output/drafts/`.
-`confirm` (the default) ends with `send_reply`: the CLI shows the proposed reply
-and asks `[s]end / [d]raft / [r]eject`. Send writes a mock email to `sent/`,
-draft saves it to `output/drafts/`, reject writes nothing. EOF or Ctrl+C counts
-as reject. The model can only propose; the application runs what you chose.
+`confirm` (the default): `send_reply` only proposes the reply. The graph pauses
+in the `review` node, saves its state to `.cache/checkpoints.sqlite` and the CLI
+asks `[s]end / [r]eject / [c]hange`. Send writes a mock email to `sent/`,
+reject writes nothing, change sends your feedback back to the model for a new
+proposal. EOF or Ctrl+C counts as
+reject. The model can only propose; the application runs what you chose.
 
 The CLI starts the MCP server over stdio for the email being handled. The
 agent lists `lookup_order`, `load_skill` and `save_draft` from the server, keeps
@@ -109,9 +111,11 @@ Run the MCP server: `uv run python -m agent_project.mcp_server order_status`
 
 Run the inbox UI: `uv run streamlit run src/agent_project/ui.py`. Each button
 in the sidebar sends one email in. A background worker handles the queue one
-email at a time in `auto` mode and saves every graph step to
-`.cache/checkpoints.sqlite`, so you can read the first thread while the rest
-are still running.
+email at a time in `confirm` mode and saves every graph step to
+`.cache/checkpoints.sqlite`. When a reply is proposed, the thread waits for
+Send, Reject or Revise under the proposal; your decisions go before new
+emails in the queue, so you can handle the first thread while the rest are
+still running.
 
 ## Starter Code
 
