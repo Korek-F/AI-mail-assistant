@@ -14,3 +14,10 @@ Show the model's text token by token instead of step by step. Needs streaming
 support in `llm.py` (template file, ask first), passing chunks from the worker
 thread to the UI, and assembling tool-call arguments from partial chunks.
 Low value while most model output is tool calls.
+
+## Reranker for knowledge search
+
+After dense retrieval, rerank the top candidates (for example top 10) with a
+cross-encoder (FastEmbed has `TextCrossEncoder`) and keep the best 3. Add it
+only if the retrieval report shows the right fragment found but ranked too low.
+Compare hit@3 and MRR with and without it on the dev set.
