@@ -79,6 +79,8 @@ async def run_agent(
     trace_path: Path,
     ctx: ToolContext,
     max_steps: int = MAX_STEPS,
+    graph=GRAPH,
+    thread_id: str | None = None,
 ) -> RunResult:
     mode = ctx.mode
     ending = load_prompt(f"ending_{mode}")
@@ -96,9 +98,11 @@ async def run_agent(
             "tools": tools,
         },
     )
-
     deps = Deps(client, session, ctx, trace_path, tools, nudge, max_steps)
-    state = await GRAPH.ainvoke(
+    config = {"recursion_limit": 2 * max_steps + 5}
+    if thread_id:
+        config["configurable"] = {"thread_id": thread_id}
+    state = await graph.ainvoke(
         {
             "messages": messages,
             "step": 0,
@@ -106,7 +110,7 @@ async def run_agent(
             "response": None,
             "finished": None,
         },
-        {"recursion_limit": 2 * max_steps + 5},
+        config,
         context=deps,
     )
 

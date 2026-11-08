@@ -107,6 +107,12 @@ has `via: mcp` or `via: local`.
 
 Run the MCP server: `uv run python -m agent_project.mcp_server order_status`
 
+Run the inbox UI: `uv run streamlit run src/agent_project/ui.py`. Each button
+in the sidebar sends one email in. A background worker handles the queue one
+email at a time in `auto` mode and saves every graph step to
+`.cache/checkpoints.sqlite`, so you can read the first thread while the rest
+are still running.
+
 ## Starter Code
 
 The repository contains only:

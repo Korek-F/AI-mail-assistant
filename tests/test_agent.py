@@ -4,10 +4,12 @@ from email.message import EmailMessage
 from pathlib import Path
 
 import pytest
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from mcp import Client
 
 from agent_project import MockClient
 from agent_project.agent import RunResult, run_agent, tool_context
+from agent_project.graph import build_graph
 from agent_project.mail import read_email
 from agent_project.mcp_server import build_server
 
@@ -231,3 +233,31 @@ def test_step_limit(tmp_path) -> None:
     assert result.status == "error"
     assert result.error == "step limit reached"
     assert read_trace(trace)[-1]["payload"]["steps"] == 2
+
+
+def test_run_is_saved_in_sqlite_checkpoint(tmp_path) -> None:
+    email = read_email(EMAIL)
+    ctx = tool_context(email, "auto")
+    config = {"configurable": {"thread_id": "t1"}}
+
+    async def main() -> dict:
+        path = str(tmp_path / "checkpoints.sqlite")
+        async with AsyncSqliteSaver.from_conn_string(path) as saver:
+            graph = build_graph(saver)
+            async with Client(build_server(ctx)) as session:
+                await run_agent(
+                    email,
+                    MockClient([call("finish", NO_REPLY)]),
+                    session,
+                    tmp_path / "trace.jsonl",
+                    ctx,
+                    graph=graph,
+                    thread_id="t1",
+                )
+        async with AsyncSqliteSaver.from_conn_string(path) as saver:
+            state = await build_graph(saver).aget_state(config)
+        return state.values
+
+    values = asyncio.run(main())
+    assert values["finished"]["outcome"] == "no_reply"
+    assert values["step"] == 1

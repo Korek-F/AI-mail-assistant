@@ -73,7 +73,7 @@ def agent(state: AgentState, runtime: Runtime[Deps]) -> dict[str, Any]:
             {"role": "user", "content": deps.nudge},
         ]
         trace_step(deps, step, response, [], deps.nudge)
-    return { #TODO co wymusza taki format?
+    return {
         "messages": messages,
         "step": step,
         "cost": state["cost"] + (usage.get("cost") or 0.0),
@@ -86,7 +86,7 @@ async def run_tools(state: AgentState, runtime: Runtime[Deps]) -> dict[str, Any]
     ctx = deps.ctx
     response = state["response"]
     calls = response["tool_calls"]
-    messages = [ #TODO czy to jest aktualizacja aktualnych messages?
+    messages = [
         *state["messages"],
         {
             "role": "assistant",
@@ -107,7 +107,7 @@ async def run_tools(state: AgentState, runtime: Runtime[Deps]) -> dict[str, Any]
     records = []
     finished = None
     for call in calls:
-        result = await call_tool(deps.session, call["name"], call["arguments"], ctx) #TODO czym sa te zmienne?
+        result = await call_tool(deps.session, call["name"], call["arguments"], ctx)
         messages.append(
             {
                 "role": "tool",
@@ -153,14 +153,14 @@ def after_tools(state: AgentState, runtime: Runtime[Deps]) -> str:
     return "agent"
 
 
-def build_graph():
+def build_graph(checkpointer=None):
     graph = StateGraph(AgentState, context_schema=Deps)
     graph.add_node("agent", agent)
     graph.add_node("tools", run_tools)
     graph.add_edge(START, "agent")
     graph.add_conditional_edges("agent", after_agent, ["tools", "agent", END])
     graph.add_conditional_edges("tools", after_tools, ["agent", END])
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
 
 
 GRAPH = build_graph()
