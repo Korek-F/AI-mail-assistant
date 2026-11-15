@@ -10,8 +10,7 @@ from agent_project import MockClient
 from agent_project.agent import (
     RunResult,
     build_tool_context,
-    resume_agent_run,
-    start_agent_run,
+    run_agent,
 )
 from agent_project.graph import build_agent_graph
 from agent_project.mail import read_email
@@ -102,7 +101,7 @@ def run(
             ) as mcp_session,
         ):
             graph = build_agent_graph(checkpointer=checkpointer)
-            result = await start_agent_run(
+            result = await run_agent(
                 email=email,
                 model_client=model_client,
                 mcp_session=mcp_session,
@@ -113,14 +112,15 @@ def run(
                 **kwargs,
             )
             while result.status == "waiting":
-                result = await resume_agent_run(
-                    owner_decision=user.decide(result),
+                result = await run_agent(
+                    email=email,
                     model_client=model_client,
                     mcp_session=mcp_session,
                     trace_path=trace,
                     tool_context=tool_context,
                     graph=graph,
                     thread_id="t",
+                    owner_decision=user.decide(result),
                     **kwargs,
                 )
             return result
@@ -222,7 +222,7 @@ def test_resume_after_restart(tmp_path, sent_dir) -> None:
             AsyncSqliteSaver.from_conn_string(checkpoints) as checkpointer,
             Client(build_server(tool_context)) as mcp_session,
         ):
-            return await start_agent_run(
+            return await run_agent(
                 email=email,
                 model_client=MockClient([call("send_reply", REPLY)]),
                 mcp_session=mcp_session,
@@ -237,14 +237,15 @@ def test_resume_after_restart(tmp_path, sent_dir) -> None:
             AsyncSqliteSaver.from_conn_string(checkpoints) as checkpointer,
             Client(build_server(tool_context)) as mcp_session,
         ):
-            return await resume_agent_run(
-                owner_decision=SEND,
+            return await run_agent(
+                email=email,
                 model_client=MockClient([]),
                 mcp_session=mcp_session,
                 trace_path=trace,
                 tool_context=tool_context,
                 graph=build_agent_graph(checkpointer=checkpointer),
                 thread_id="t",
+                owner_decision=SEND,
             )
 
     assert asyncio.run(start()).status == "waiting"
@@ -369,7 +370,7 @@ def test_run_is_saved_in_sqlite_checkpoint(tmp_path) -> None:
         async with AsyncSqliteSaver.from_conn_string(path) as checkpointer:
             graph = build_agent_graph(checkpointer=checkpointer)
             async with Client(build_server(tool_context)) as mcp_session:
-                await start_agent_run(
+                await run_agent(
                     email=email,
                     model_client=MockClient([call("finish", NO_REPLY)]),
                     mcp_session=mcp_session,

@@ -9,8 +9,7 @@ from agent_project.agent import (
     MAX_STEPS,
     RunResult,
     build_tool_context,
-    resume_agent_run,
-    start_agent_run,
+    run_agent,
 )
 from agent_project.graph import build_agent_graph
 from agent_project.llm import OpenRouterClient
@@ -99,21 +98,10 @@ async def run_email_with_mcp(
         stdio_server(ctx=tool_context) as mcp_session,
     ):
         graph = build_agent_graph(checkpointer=checkpointer)
-        run_result = await start_agent_run(
-            email=email,
-            model_client=model_client,
-            mcp_session=mcp_session,
-            trace_path=trace_path,
-            tool_context=tool_context,
-            graph=graph,
-            thread_id=thread_id,
-            max_steps=max_steps,
-        )
-        while run_result.status == "waiting":
-            run_result = await resume_agent_run(
-                owner_decision=ask_owner_for_decision(
-                    run_result=run_result, tool_context=tool_context
-                ),
+        owner_decision = None
+        while True:
+            run_result = await run_agent(
+                email=email,
                 model_client=model_client,
                 mcp_session=mcp_session,
                 trace_path=trace_path,
@@ -121,8 +109,13 @@ async def run_email_with_mcp(
                 graph=graph,
                 thread_id=thread_id,
                 max_steps=max_steps,
+                owner_decision=owner_decision,
             )
-        return run_result
+            if run_result.status != "waiting":
+                return run_result
+            owner_decision = ask_owner_for_decision(
+                run_result=run_result, tool_context=tool_context
+            )
 
 
 def main() -> None:

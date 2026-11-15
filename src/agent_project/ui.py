@@ -11,11 +11,7 @@ import streamlit as st
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-from agent_project.agent import (
-    build_tool_context,
-    resume_agent_run,
-    start_agent_run,
-)
+from agent_project.agent import build_tool_context, run_agent
 from agent_project.graph import build_agent_graph
 from agent_project.history import build_history, fragment_texts, read_trace
 from agent_project.llm import OpenRouterClient
@@ -40,26 +36,16 @@ async def run_thread_job(
     tool_context = build_tool_context(email=email, mode="confirm")
     trace_path = TRACES_DIR / f"{thread_id}.jsonl"
     async with stdio_server(ctx=tool_context) as mcp_session:
-        if owner_decision is None:
-            await start_agent_run(
-                email=email,
-                model_client=OpenRouterClient(),
-                mcp_session=mcp_session,
-                trace_path=trace_path,
-                tool_context=tool_context,
-                graph=graph,
-                thread_id=thread_id,
-            )
-        else:
-            await resume_agent_run(
-                owner_decision=owner_decision,
-                model_client=OpenRouterClient(),
-                mcp_session=mcp_session,
-                trace_path=trace_path,
-                tool_context=tool_context,
-                graph=graph,
-                thread_id=thread_id,
-            )
+        await run_agent(
+            email=email,
+            model_client=OpenRouterClient(),
+            mcp_session=mcp_session,
+            trace_path=trace_path,
+            tool_context=tool_context,
+            graph=graph,
+            thread_id=thread_id,
+            owner_decision=owner_decision,
+        )
     write_markdown_trace(trace_path=trace_path)
 
 
