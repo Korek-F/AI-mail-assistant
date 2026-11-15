@@ -118,10 +118,11 @@ async def execute_tool_calls(
             else:
                 retrieval = {
                     "tool_call_id": tool_call["id"],
-                    "query": tool_result["query"],
-                    "customer_question": tool_result["customer_question"],
+                    "query": tool_result["question"],
+                    "customer_question": tool_result["question"],
                     "queries": [],
                     "results": [],
+                    "attempts": [],
                 }
                 continue
         if tool_call["name"] == "send_reply" and tool_result["ok"]:

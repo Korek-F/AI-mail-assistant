@@ -35,3 +35,17 @@ def test_retry_with_same_query_becomes_missing() -> None:
     verdict, reason = apply_evidence_rules(verdict=retry, previous_queries=["swap mug"])
     assert verdict.verdict == "missing"
     assert reason == "no new query"
+
+
+def test_missing_before_the_search_limit_searches_again() -> None:
+    missing = EvidenceVerdict(
+        verdict="missing",
+        missing_info="failed delivery",
+        better_query="failed delivery",
+    )
+    verdict, reason = apply_evidence_rules(
+        verdict=missing, previous_queries=["returned to sender"]
+    )
+    assert verdict.verdict == "retry"
+    assert verdict.better_query == "failed delivery"
+    assert reason == "search again first"

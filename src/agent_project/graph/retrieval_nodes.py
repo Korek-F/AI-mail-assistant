@@ -48,6 +48,7 @@ def assess_evidence(
         run_dependencies.trace_path,
         "retrieval",
         {
+            "step": state["step"] + 1,
             "query": retrieval["query"],
             "customer_question": retrieval["customer_question"],
             "results": [
@@ -59,6 +60,17 @@ def assess_evidence(
             "override": override,
         },
     )
+    attempts = [
+        *retrieval["attempts"],
+        {
+            "query": retrieval["query"],
+            "verdict": verdict.verdict,
+            "missing_info": verdict.missing_info,
+            "sources": [
+                f"{r['source']} ({r['score']:.2f})" for r in retrieval["results"]
+            ],
+        },
+    ]
     usage = model_response.get("usage") or {}
     update = {
         "step": state["step"] + 1,
@@ -67,13 +79,17 @@ def assess_evidence(
     if verdict.verdict == "retry":
         return {
             **update,
-            "retrieval": {**retrieval, "query": verdict.better_query.strip()},
+            "retrieval": {
+                **retrieval,
+                "query": verdict.better_query.strip(),
+                "attempts": attempts,
+            },
         }
     tool_result = {
         "ok": True,
         "verdict": verdict.verdict,
         "missing_info": verdict.missing_info,
-        "queries": retrieval["queries"],
+        "attempts": attempts,
         "results": retrieval["results"],
     }
     tool_message = {

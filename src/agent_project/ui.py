@@ -17,7 +17,7 @@ from agent_project.agent import (
     start_agent_run,
 )
 from agent_project.graph import build_agent_graph
-from agent_project.history import build_history
+from agent_project.history import build_history, read_trace
 from agent_project.llm import OpenRouterClient
 from agent_project.mail import read_email
 from agent_project.mcp_client import stdio_server
@@ -140,12 +140,15 @@ def format_thread_label(thread_id: str, status: str) -> str:
     return f"[{status}] {email_name} · {time[:2]}:{time[2:4]}:{time[4:]}"
 
 
-def render_agent_log(messages: list[dict[str, Any]]) -> None:
-    for number, step in enumerate(build_history(messages=messages), 1):
-        st.markdown(f"**Step {number}**")
-        if step.text:
-            st.markdown(step.text)
-        for tool_call in step.tool_calls:
+def render_agent_log(thread_id: str) -> None:
+    trace_path = TRACES_DIR / f"{thread_id}.jsonl"
+    for entry in build_history(records=read_trace(trace_path=trace_path)):
+        st.markdown(f"**{entry.title}**")
+        if entry.note:
+            st.caption(entry.note)
+        if entry.text:
+            st.text(entry.text)
+        for tool_call in entry.tool_calls:
             summary = ", ".join(str(value) for value in tool_call.arguments.values())
             if len(summary) > 80:
                 summary = summary[:77] + "..."
@@ -155,6 +158,9 @@ def render_agent_log(messages: list[dict[str, Any]]) -> None:
                 st.caption(f"Result: {tool_call.status}")
                 if tool_call.result is not None:
                     st.json(tool_call.result, expanded=1)
+        if entry.details:
+            with st.expander("Details"):
+                st.json(entry.details, expanded=1)
 
 
 def render_customer_email(messages: list[dict[str, Any]]) -> None:
@@ -230,7 +236,7 @@ def render_inbox(graph) -> None:
     with log_column:
         st.subheader("Agent")
         st.caption(format_thread_label(thread_id=selected, status=status))
-        render_agent_log(messages=messages)
+        render_agent_log(thread_id=selected)
     with side_column:
         st.subheader("Customer email")
         if messages:

@@ -401,7 +401,7 @@ def test_search_again_then_answer_follows_the_evidence(tmp_path, monkeypatch) ->
     monkeypatch.setattr(
         "agent_project.graph.retrieval_nodes.search_knowledge", fake_search
     )
-    search = {"query": "swap mug colour", "customer_question": "Can I swap my mug?"}
+    search = {"question": "Can I swap my mug?"}
     client = RecordingClient(
         [
             call("search_knowledge", search),
@@ -413,9 +413,10 @@ def test_search_again_then_answer_follows_the_evidence(tmp_path, monkeypatch) ->
     result = run([], trace, mode="auto", client=client)
 
     assert result.status == "finished"
-    assert searched == ["swap mug colour", "exchange an item"]
+    assert searched == ["Can I swap my mug?", "exchange an item"]
     retrievals = [r["payload"] for r in read_trace(trace) if r["event"] == "retrieval"]
     assert [r["verdict"] for r in retrievals] == ["retry", "complete"]
     tool_result = json.loads(client.seen[-1][-1]["content"])
     assert tool_result["verdict"] == "complete"
+    assert [a["verdict"] for a in tool_result["attempts"]] == ["retry", "complete"]
     assert tool_result["results"][0]["source"] == "returns.md#exchanges"
