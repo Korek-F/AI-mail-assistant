@@ -387,3 +387,35 @@ def test_run_is_saved_in_sqlite_checkpoint(tmp_path) -> None:
     values = asyncio.run(main())
     assert values["finished"]["outcome"] == "no_reply"
     assert values["step"] == 1
+
+
+def test_search_again_then_answer_follows_the_evidence(tmp_path, monkeypatch) -> None:
+    trace = tmp_path / "trace.jsonl"
+    searched = []
+
+    def fake_search(query: str) -> list[dict]:
+        searched.append(query)
+        source = "returns.md#exchanges" if "exchange" in query else "about.md#privacy"
+        return [{"source": source, "text": "Fragment.", "score": 0.7}]
+
+    monkeypatch.setattr(
+        "agent_project.graph.retrieval_nodes.search_knowledge", fake_search
+    )
+    search = {"query": "swap mug colour", "customer_question": "Can I swap my mug?"}
+    client = RecordingClient(
+        [
+            call("search_knowledge", search),
+            text('{"verdict": "retry", "better_query": "exchange an item"}'),
+            text('{"verdict": "complete"}'),
+            call("finish", NO_REPLY),
+        ]
+    )
+    result = run([], trace, mode="auto", client=client)
+
+    assert result.status == "finished"
+    assert searched == ["swap mug colour", "exchange an item"]
+    retrievals = [r["payload"] for r in read_trace(trace) if r["event"] == "retrieval"]
+    assert [r["verdict"] for r in retrievals] == ["retry", "complete"]
+    tool_result = json.loads(client.seen[-1][-1]["content"])
+    assert tool_result["verdict"] == "complete"
+    assert tool_result["results"][0]["source"] == "returns.md#exchanges"

@@ -166,6 +166,7 @@ async def start_agent_run(
         "response": None,
         "finished": None,
         "proposal": None,
+        "retrieval": None,
     }
     return await run_graph_until_pause_or_end(
         graph=graph,

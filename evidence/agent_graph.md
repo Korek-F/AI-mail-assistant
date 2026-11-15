@@ -13,14 +13,21 @@ graph TD;
 	agent(agent)
 	tools(tools)
 	review(review)
+	retrieve(retrieve)
+	assess(assess)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> agent;
 	agent -.-> __end__;
 	agent -.-> tools;
+	assess -.-> __end__;
+	assess -.-> agent;
+	assess -.-> retrieve;
+	retrieve --> assess;
 	review -.-> __end__;
 	review -.-> agent;
 	tools -.-> __end__;
 	tools -.-> agent;
+	tools -.-> retrieve;
 	tools -.-> review;
 	agent -.-> agent;
 	classDef default fill:#f2f0ff,line-height:1.2

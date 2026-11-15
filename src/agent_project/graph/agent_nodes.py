@@ -1,41 +1,12 @@
 import json
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any
 
-from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
-from langgraph.types import interrupt
-from mcp import Client
 
-from agent_project.llm import ModelClient
+from agent_project.graph.state import AgentState, RunDependencies
 from agent_project.mcp_client import LOCAL_TOOLS, call_tool
-from agent_project.tools import END_TOOLS, ToolContext
-from agent_project.tools.replies import apply_owner_decision
+from agent_project.tools import END_TOOLS
 from agent_project.tracing import append_trace
-
-
-class AgentState(TypedDict):
-    messages: list[dict[str, Any]]
-    step: int
-    cost: float
-    response: dict[str, Any] | None
-    finished: dict[str, Any] | None
-    proposal: dict[str, Any] | None
-
-
-REVIEW_ACTIONS = {"send", "reject", "revise"}
-
-
-@dataclass(frozen=True)
-class RunDependencies:
-    model_client: ModelClient
-    mcp_session: Client
-    tool_context: ToolContext
-    trace_path: Path
-    tool_schemas: list[dict[str, Any]]
-    nudge: str
-    max_steps: int
 
 
 def write_step_trace(
@@ -120,6 +91,7 @@ async def execute_tool_calls(
     tool_records = []
     finished = None
     proposal = None
+    retrieval = None
     for index, tool_call in enumerate(tool_calls):
         tool_result = await call_tool(
             session=run_dependencies.mcp_session,
@@ -135,6 +107,23 @@ async def execute_tool_calls(
                 "result": tool_result,
             }
         )
+        if tool_call["name"] == "search_knowledge" and tool_result["ok"]:
+            if retrieval:
+                tool_result = {
+                    "ok": False,
+                    "code": "not_allowed",
+                    "error": "Only one search_knowledge call per step.",
+                }
+                tool_records[-1]["result"] = tool_result
+            else:
+                retrieval = {
+                    "tool_call_id": tool_call["id"],
+                    "query": tool_result["query"],
+                    "customer_question": tool_result["customer_question"],
+                    "queries": [],
+                    "results": [],
+                }
+                continue
         if tool_call["name"] == "send_reply" and tool_result["ok"]:
             proposal = {**tool_result, "tool_call_id": tool_call["id"]}
         else:
@@ -158,84 +147,9 @@ async def execute_tool_calls(
         tool_records=tool_records,
         nudge=None,
     )
-    return {"messages": messages, "finished": finished, "proposal": proposal}
-
-
-def wait_for_owner_review(
-    state: AgentState, runtime: Runtime[RunDependencies]
-) -> dict[str, Any]:
-    run_dependencies = runtime.context
-    proposal = state["proposal"]
-    owner_decision = interrupt(
-        {"outcome": proposal["outcome"], "reply": proposal["reply"]}
-    )
-    action = owner_decision.get("action")
-    feedback = (owner_decision.get("feedback") or "").strip()
-    if action not in REVIEW_ACTIONS or (action == "revise" and not feedback):
-        raise ValueError(f"Invalid review decision: {owner_decision!r}")
-    append_trace(
-        run_dependencies.trace_path,
-        "review",
-        {"action": action, "feedback": feedback or None, "text": proposal["reply"]},
-    )
-    if action == "revise":
-        tool_result = {
-            "ok": False,
-            "code": "owner_feedback",
-            "owner_feedback": feedback,
-            "error": "The shop owner asked for changes. Propose a new reply.",
-        }
-    else:
-        tool_result = apply_owner_decision(
-            action=action,
-            outcome=proposal["outcome"],
-            reply_text=proposal["reply"],
-            tool_context=run_dependencies.tool_context,
-        )
-    tool_message = {
-        "role": "tool",
-        "tool_call_id": proposal["tool_call_id"],
-        "content": json.dumps(tool_result, ensure_ascii=False),
-    }
     return {
-        "messages": [*state["messages"], tool_message],
-        "finished": None if action == "revise" else tool_result,
-        "proposal": None,
+        "messages": messages,
+        "finished": finished,
+        "proposal": proposal,
+        "retrieval": retrieval,
     }
-
-
-def route_after_model(state: AgentState, runtime: Runtime[RunDependencies]) -> str:
-    if state["response"].get("tool_calls"):
-        return "tools"
-    return END if state["step"] >= runtime.context.max_steps else "agent"
-
-
-def route_after_tools(state: AgentState, runtime: Runtime[RunDependencies]) -> str:
-    if state["proposal"]:
-        return "review"
-    return route_after_review(state=state, runtime=runtime)
-
-
-def route_after_review(state: AgentState, runtime: Runtime[RunDependencies]) -> str:
-    if state["finished"] or state["step"] >= runtime.context.max_steps:
-        return END
-    return "agent"
-
-
-def build_agent_graph(checkpointer=None):
-    graph = StateGraph(AgentState, context_schema=RunDependencies)
-    graph.add_node("agent", call_model)
-    graph.add_node("tools", execute_tool_calls)
-    graph.add_node("review", wait_for_owner_review)
-    graph.add_edge(START, "agent")
-    graph.add_conditional_edges("agent", route_after_model, ["tools", "agent", END])
-    graph.add_conditional_edges("tools", route_after_tools, ["review", "agent", END])
-    graph.add_conditional_edges("review", route_after_review, ["agent", END])
-    return graph.compile(checkpointer=checkpointer)
-
-
-AGENT_GRAPH = build_agent_graph()
-
-
-if __name__ == "__main__":
-    print(AGENT_GRAPH.get_graph().draw_mermaid())

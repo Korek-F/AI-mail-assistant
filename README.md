@@ -132,13 +132,44 @@ For every question with expected sources it checks whether one of them is in
 the top 3 results, writes hit or miss for each question and the overall
 hit@3 to `test_outputs/<timestamp>/retrieval.md`.
 
-Run the inbox UI: `uv run streamlit run src/agent_project/ui.py`. Each button
-in the sidebar sends one email in. A background worker handles the queue one
-email at a time in `confirm` mode and saves every graph step to
-`.cache/checkpoints.sqlite`. When a reply is proposed, the thread waits for
-Send, Reject or Revise under the proposal; your decisions go before new
-emails in the queue, so you can handle the first thread while the rest are
-still running.
+## Inbox UI
+
+The UI shows every incoming email as its own thread and pauses each thread until
+you decide on the proposed reply.
+
+1. Install dependencies and put your OpenRouter key in `.env` (see Setup):
+
+   ```bash
+   uv sync
+   ```
+
+2. Build the knowledge index once (the first run downloads about 65 MB):
+
+   ```bash
+   uv run python -m agent_project.knowledge.indexing
+   ```
+
+3. Start the UI:
+
+   ```bash
+   uv run streamlit run src/agent_project/ui.py
+   ```
+
+   The browser opens at http://localhost:8501. Stop it with `Ctrl+C`.
+
+4. In the sidebar, click an email under "Send an email in" to simulate it
+   arriving. You can click several; a background worker handles them one at a
+   time in `confirm` mode.
+5. Click a thread to open it. The middle column shows the agent's steps and tool
+   calls, the right column shows the customer's email and the proposed reply.
+6. When the thread shows ⏸️, decide under the proposal: Send writes a mock email
+   to `sent/`, Reject writes nothing, Revise sends your feedback back to the
+   model for a new proposal. Your decisions go before new emails in the queue.
+
+Thread statuses: ⏳ queued, ⚙️ running, ⏸️ waiting for your decision, ✉️ reply,
+❓ needs info, 🚫 no reply, ⚠️ stopped, ❌ error. Every graph step is saved to
+`.cache/checkpoints.sqlite`, so waiting threads survive a restart. Traces go to
+`traces/<thread>.jsonl` and `.md`.
 
 ## Starter Code
 
