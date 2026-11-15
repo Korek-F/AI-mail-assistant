@@ -117,7 +117,10 @@ def get_thread_status(graph, thread_id: str) -> str:
     finished = snapshot.values.get("finished")
     if finished:
         return finished["outcome"]
-    return "waiting" if "review" in snapshot.next else "stopped"
+    if "review" not in snapshot.next:
+        return "stopped"
+    proposal = snapshot.values.get("proposal") or {}
+    return "escalated" if proposal.get("outcome") == "escalate" else "waiting"
 
 
 def format_thread_label(thread_id: str, status: str) -> str:
@@ -155,61 +158,89 @@ def render_customer_email(messages: list[dict[str, Any]]) -> None:
     st.text(content.split("<email>\n", 1)[1].rsplit("\n</email>", 1)[0])
 
 
-def render_reply_panel(
-    thread_id: str, state_values: dict[str, Any], status: str
-) -> None:
-    finished = state_values.get("finished")
-    proposal = state_values.get("proposal")
-    worker = get_worker()
-    if status == "waiting" and proposal:
-        escalated = proposal["outcome"] == "escalate"
-        st.markdown(f"**Outcome:** `{proposal['outcome']}`")
-        if proposal.get("note"):
-            st.caption(proposal["note"])
-        reply_text = st.text_area(
-            "Your reply" if escalated else "Reply (you can edit it)",
-            value=proposal["reply"],
-            key=f"reply_{thread_id}",
-            height=220,
-        )
-        send_column, reject_column = st.columns(2)
-        if send_column.button("Send", key=f"send_{thread_id}", type="primary"):
-            if reply_text.strip():
-                worker.enqueue_decision(
-                    thread_id=thread_id,
-                    owner_decision={"action": "send", "text": reply_text},
-                )
-            else:
-                st.warning("Write the reply first.")
-        reject_label = "Close without reply" if escalated else "Reject"
-        if reject_column.button(reject_label, key=f"reject_{thread_id}"):
-            worker.enqueue_decision(
-                thread_id=thread_id, owner_decision={"action": "reject"}
+def render_escalation(thread_id: str, proposal: dict[str, Any]) -> None:
+    key = f"{thread_id}_{proposal['tool_call_id']}"
+    st.subheader("Your decision is needed")
+    st.caption(proposal.get("note", ""))
+    decision = st.text_area(
+        "Your decision (the agent drafts the reply from it)",
+        key=f"decision_{key}",
+        height=150,
+    )
+    draft_column, close_column = st.columns(2)
+    if draft_column.button("Draft reply", key=f"draft_{key}", type="primary"):
+        if decision.strip():
+            get_worker().enqueue_decision(
+                thread_id=thread_id,
+                owner_decision={"action": "revise", "feedback": decision},
             )
-        if escalated:
-            return
-        feedback = st.text_area("What should change?", key=f"feedback_{thread_id}")
-        if st.button("Revise", key=f"revise_{thread_id}"):
-            if feedback.strip():
-                worker.enqueue_decision(
-                    thread_id=thread_id,
-                    owner_decision={"action": "revise", "feedback": feedback},
-                )
-            else:
-                st.warning("Write what should change first.")
-        return
-    if not finished:
-        st.info(status)
-        return
-    st.markdown(f"**Outcome:** `{finished['outcome']}`")
+        else:
+            st.warning("Write your decision first.")
+    if close_column.button("Close without reply", key=f"close_{key}"):
+        get_worker().enqueue_decision(
+            thread_id=thread_id, owner_decision={"action": "reject"}
+        )
+
+
+def render_proposal(thread_id: str, proposal: dict[str, Any]) -> None:
+    key = f"{thread_id}_{proposal['tool_call_id']}"
+    st.subheader("Proposed reply")
+    st.caption(f"Outcome: {proposal['outcome']}")
+    reply = st.text_area(
+        "Reply (you can edit it)",
+        value=proposal["reply"],
+        key=f"reply_{key}",
+        height=220,
+    )
+    send_column, close_column = st.columns(2)
+    if send_column.button("Send", key=f"send_{key}", type="primary"):
+        if reply.strip():
+            get_worker().enqueue_decision(
+                thread_id=thread_id, owner_decision={"action": "send", "text": reply}
+            )
+        else:
+            st.warning("Write the reply first.")
+    if close_column.button("Close without reply", key=f"close_{key}"):
+        get_worker().enqueue_decision(
+            thread_id=thread_id, owner_decision={"action": "reject"}
+        )
+    feedback = st.text_area("Or tell the agent what to change", key=f"feedback_{key}")
+    if st.button("Revise", key=f"revise_{key}"):
+        if feedback.strip():
+            get_worker().enqueue_decision(
+                thread_id=thread_id,
+                owner_decision={"action": "revise", "feedback": feedback},
+            )
+        else:
+            st.warning("Write what should change first.")
+
+
+def render_result(finished: dict[str, Any]) -> None:
+    st.subheader("Result")
+    st.caption(f"Outcome: {finished['outcome']}")
     if finished.get("choice"):
-        st.markdown(f"**Decision:** {finished['choice']}")
+        st.markdown(f"**Your decision:** {finished['choice']}")
     if finished.get("reply"):
         st.text(finished["reply"])
     if finished.get("note"):
         st.caption(finished["note"])
     if finished.get("sent"):
         st.caption(f"Sent: sent/{finished['sent']}")
+
+
+def render_reply_panel(
+    thread_id: str, state_values: dict[str, Any], status: str
+) -> None:
+    proposal = state_values.get("proposal")
+    if status == "escalated" and proposal:
+        render_escalation(thread_id=thread_id, proposal=proposal)
+    elif status == "waiting" and proposal:
+        render_proposal(thread_id=thread_id, proposal=proposal)
+    elif state_values.get("finished"):
+        render_result(finished=state_values["finished"])
+    else:
+        st.subheader("Status")
+        st.info(status)
 
 
 @st.fragment(run_every=2)
@@ -243,7 +274,6 @@ def render_inbox(graph) -> None:
         st.subheader("Customer email")
         if messages:
             render_customer_email(messages=messages)
-        st.subheader("Proposed reply")
         render_reply_panel(thread_id=selected, state_values=state_values, status=status)
         if state_values.get("citations"):
             st.subheader("Sources used")

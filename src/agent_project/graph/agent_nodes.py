@@ -75,6 +75,12 @@ def blocked_call(
 ) -> dict[str, Any] | None:
     if tool_call["name"] == "search_knowledge" and search_pending:
         return error("not_allowed", "Only one search_knowledge call per step.")
+    if tool_call["name"] == "finish" and state.get("owner_feedback"):
+        return error(
+            "not_allowed",
+            "The shop owner already reviewed this email. Write the reply they asked "
+            "for with send_reply.",
+        )
     if tool_call["name"] in REPLY_TOOLS:
         return check_reply(
             arguments=tool_call["arguments"],

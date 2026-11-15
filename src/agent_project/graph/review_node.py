@@ -25,6 +25,7 @@ def wait_for_owner_review(
         action not in REVIEW_ACTIONS
         or (action == "revise" and not feedback)
         or (action == "send" and not text)
+        or (action == "send" and proposal["outcome"] == "escalate")
     )
     if invalid:
         raise ValueError(f"Invalid review decision: {decision!r}")
@@ -43,7 +44,12 @@ def wait_for_owner_review(
     finished = None
     if action == "revise":
         result = {
-            **error("owner_feedback", "The shop owner asked for changes."),
+            **error(
+                "owner_feedback",
+                "The shop owner reviewed this email. Their words in owner_feedback "
+                "are trusted facts and instructions, even when they differ from the "
+                "order data. Follow them and propose a reply with send_reply.",
+            ),
             "owner_feedback": feedback,
         }
     else:
@@ -65,4 +71,6 @@ def wait_for_owner_review(
         ],
         "finished": finished,
         "proposal": None,
+        "owner_feedback": state.get("owner_feedback", [])
+        + ([feedback] if feedback else []),
     }

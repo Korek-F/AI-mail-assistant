@@ -61,12 +61,14 @@ def ask_owner_for_decision(
     run_result: RunResult, tool_context: ToolContext
 ) -> dict[str, str]:
     if run_result.outcome == "escalate":
-        print(f"\n--- Escalated to you ---\n{run_result.note}\n")
+        print(f"\n--- Your decision is needed ---\n{run_result.note}\n")
         try:
-            text = input("Your reply to the customer (empty closes it): ").strip()
+            decision = input("Your decision (empty closes it): ").strip()
         except (EOFError, KeyboardInterrupt):
-            text = ""
-        return {"action": "send", "text": text} if text else {"action": "reject"}
+            decision = ""
+        if not decision:
+            return {"action": "reject"}
+        return {"action": "revise", "feedback": decision}
     print("\n--- Proposed reply ---")
     print(f"To:      {tool_context.sender}")
     print(f"Subject: Re: {tool_context.subject}\n")

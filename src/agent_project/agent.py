@@ -130,6 +130,7 @@ async def run_agent(
             "retrieval": None,
             "retrieved_sources": [],
             "citations": [],
+            "owner_feedback": [],
         }
 
     config = {"recursion_limit": 2 * max_steps + 5}

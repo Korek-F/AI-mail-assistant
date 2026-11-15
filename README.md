@@ -162,11 +162,16 @@ you decide on the proposed reply.
    time in `confirm` mode.
 5. Click a thread to open it. The middle column shows the agent's steps and tool
    calls, the right column shows the customer's email and the proposed reply.
-6. When the thread shows `[waiting]`, decide under the proposal: Send writes a mock email
-   to `sent/`, Reject writes nothing, Revise sends your feedback back to the
-   model for a new proposal. Your decisions go before new emails in the queue.
+6. `[waiting]`: the agent proposes a reply. Edit it and press Send (writes a
+   mock email to `sent/`), Close without reply, or tell the agent what to
+   change and press Revise for a new proposal.
+7. `[escalated]`: the agent could not answer and says what is missing. Write
+   your decision and press Draft reply; the agent drafts a reply from it, which
+   you then approve as in step 6. Or Close without reply. Your decisions go
+   before new emails in the queue.
 
-Thread statuses: `queued`, `running`, `waiting` (for your decision), `reply`,
+Thread statuses: `queued`, `running`, `waiting` (a reply to approve),
+`escalated` (the agent needs your decision), `reply`,
 `needs_info`, `no_reply`, `stopped`, `error: ...`. Every graph step is saved to
 `.cache/checkpoints.sqlite`, so waiting threads survive a restart. Traces go to
 `traces/<thread>.jsonl` and `.md`.

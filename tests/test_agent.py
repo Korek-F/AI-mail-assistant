@@ -423,14 +423,40 @@ def test_search_again_then_answer_follows_the_evidence(tmp_path, monkeypatch) ->
     assert tool_result["results"][0]["source"] == "returns.md#exchanges"
 
 
-def test_escalation_waits_for_the_owner_reply(tmp_path, sent_dir) -> None:
+def test_escalation_drafts_a_reply_from_the_owner_decision(tmp_path, sent_dir) -> None:
     trace = tmp_path / "trace.jsonl"
     escalate = {"outcome": "escalate", "note": "No rule for gift wrapping."}
-    user = FakeUser({"action": "send", "text": "Hello Anna, we will check."})
-    result = run([call("finish", escalate)], trace, user=user)
+    reply = {"outcome": "reply", "text": "Hello Anna, we wrap gifts for free."}
+    decision = {"action": "revise", "feedback": "We wrap gifts for free."}
+    user = FakeUser(decision, SEND)
+    result = run(
+        [call("finish", escalate), call("send_reply", reply)], trace, user=user
+    )
 
-    assert user.shown == [""]
-    assert result.outcome == "escalate"
+    assert user.shown == ["", reply["text"]]
+    assert result.outcome == "reply"
     assert result.choice == "send"
-    sent = (sent_dir / result.sent).read_text(encoding="utf-8")
-    assert "Hello Anna, we will check." in sent
+    assert reply["text"] in (sent_dir / result.sent).read_text(encoding="utf-8")
+
+
+def test_no_escalation_after_owner_feedback(tmp_path, sent_dir) -> None:
+    trace = tmp_path / "trace.jsonl"
+    escalate = {"outcome": "escalate", "note": "The owner contradicts the order."}
+    responses = [
+        call("send_reply", REPLY),
+        call("finish", escalate),
+        call("send_reply", {"outcome": "reply", "text": "We will send it anyway."}),
+    ]
+    user = FakeUser(REVISE, SEND)
+    result = run(responses, trace, user=user)
+
+    blocked = [
+        c["result"]
+        for r in read_trace(trace)
+        if r["event"] == "step"
+        for c in r["payload"]["tool_calls"]
+        if c["name"] == "finish"
+    ]
+    assert blocked[0]["code"] == "not_allowed"
+    assert result.choice == "send"
+    assert result.reply == "We will send it anyway."

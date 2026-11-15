@@ -18,6 +18,7 @@ class AgentState(TypedDict):
     retrieval: dict[str, Any] | None
     retrieved_sources: list[str]
     citations: list[str]
+    owner_feedback: list[str]
 
 
 @dataclass(frozen=True)
