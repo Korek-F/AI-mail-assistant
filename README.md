@@ -122,6 +122,16 @@ source `file.md#heading-slug`, embeds them locally with FastEmbed
 `.cache/knowledge_index.npz`. Search rebuilds the index when the documents
 changed and prints the top fragments with cosine scores.
 
+Evaluate retrieval on `eval/questions.yaml`:
+
+```bash
+uv run python -m agent_project.evaluation.retrieval
+```
+
+For every question with expected sources it checks whether one of them is in
+the top 3 results, writes hit or miss for each question and the overall
+hit@3 to `test_outputs/<timestamp>/retrieval.md`.
+
 Run the inbox UI: `uv run streamlit run src/agent_project/ui.py`. Each button
 in the sidebar sends one email in. A background worker handles the queue one
 email at a time in `confirm` mode and saves every graph step to

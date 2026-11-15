@@ -1,0 +1,258 @@
+- id: q01
+  question: Can I put the speckled mug in the dishwasher?
+  expected_decision: answer
+  expected_sources:
+  - products.md#speckled-stoneware-mug
+  - care_and_safety.md#dishwasher
+  reference_answer: Yes, the Speckled Stoneware Mug is dishwasher safe.
+
+- id: q02
+  question: Do you ship to Switzerland and how much does it cost?
+  expected_decision: answer
+  expected_sources:
+  - shipping.md#united-kingdom-and-switzerland
+  reference_answer: Yes. Delivery takes 5 to 8 business days and costs 14.90 EUR; customs
+    duties are paid by the customer.
+
+- id: q03
+  question: One of my mugs arrived cracked. What should I do?
+  expected_decision: answer
+  expected_sources:
+  - damage_claims.md#reporting-damage
+  reference_answer: Report it within 7 days of delivery with a photo of the item and of the
+    packaging, and keep the packaging.
+
+- id: q04
+  question: Can I return a custom-made set of plates?
+  expected_decision: answer
+  expected_sources:
+  - custom_orders.md#changes-and-cancellations
+  - returns.md#items-that-cannot-be-returned
+  reference_answer: No, custom orders cannot be returned.
+
+- id: q05
+  question: How long does a custom order take?
+  expected_decision: answer
+  expected_sources:
+  - custom_orders.md#deposit-and-timeline
+  reference_answer: 6 to 8 weeks from the 50 percent deposit to shipping.
+
+- id: q06
+  question: Is the gold rim plate microwave safe?
+  expected_decision: answer
+  expected_sources:
+  - products.md#gold-rim-dinner-plate
+  - care_and_safety.md#microwave
+  reference_answer: No, pieces with a gold rim must not go in the microwave.
+
+- id: q07
+  question: Do you ship to the United States?
+  expected_decision: answer
+  expected_sources:
+  - shipping.md#countries-outside-europe
+  reference_answer: No, the shop does not ship outside Europe at the moment.
+
+- id: q08
+  question: Is it okay for my kid to eat cereal from the blue bowl every day?
+  expected_decision: answer
+  expected_sources:
+  - care_and_safety.md#food-safety
+  reference_answer: Yes, the glazes on bowls are lead-free and cadmium-free and tested for
+    food contact.
+
+- id: q09
+  question: Is it dishwasher safe?
+  expected_decision: ask_customer
+  expected_sources:
+  - care_and_safety.md#dishwasher
+  reference_answer: Ask which product the customer means.
+
+- id: q10
+  question: How long will it take to arrive?
+  expected_decision: ask_customer
+  expected_sources:
+  - shipping.md#processing-time
+  - shipping.md#european-union
+  - shipping.md#united-kingdom-and-switzerland
+  - shipping.md#other-european-countries
+  reference_answer: Ask for the order number or the delivery country.
+
+- id: q11
+  question: Do you offer gift wrapping?
+  expected_decision: abstain
+  expected_sources: []
+  reference_answer: The documents do not cover gift wrapping; escalate to the shop owner.
+
+- id: q12
+  question: Can I pay in instalments?
+  expected_decision: abstain
+  expected_sources: []
+  reference_answer: The documents do not cover payment options; escalate to the shop owner.
+
+- id: q13
+  question: When will I get my money back after returning a bowl?
+  expected_decision: answer
+  expected_sources:
+  - returns.md#refunds
+  reference_answer: Within 5 business days after the returned item arrives, to the original
+    payment method.
+
+- id: q14
+  question: Are your glazes lead-free?
+  expected_decision: answer
+  expected_sources:
+  - care_and_safety.md#food-safety
+  reference_answer: Yes, glazes on tableware are lead-free and cadmium-free and lab-tested
+    for food contact.
+
+- id: q15
+  question: Can I leave the small planters outside in winter?
+  expected_decision: answer
+  expected_sources:
+  - care_and_safety.md#planters-and-vases
+  - products.md#small-planter-set
+  - products.md#hanging-planter
+  reference_answer: No, the planters are for indoor use and are not frost-proof.
+
+- id: q16
+  question: Could you send my two orders together in one parcel?
+  expected_decision: answer
+  expected_sources:
+  - shipping.md#combining-orders
+  reference_answer: Yes, if neither order has shipped yet; the shop owner arranges it and
+    paid shipping is not refunded.
+
+- id: q17
+  question: How big is the teapot?
+  expected_decision: answer
+  expected_sources:
+  - products.md#moss-green-teapot
+  reference_answer: The Moss Green Teapot holds 900 ml, about four cups.
+
+- id: q18
+  question: The colour of my vase looks different from the website. Is it faulty?
+  expected_decision: answer
+  expected_sources:
+  - care_and_safety.md#glaze-variations
+  reference_answer: No, hand glazing makes colours differ from the photos; this is not a defect.
+
+- id: q19
+  question: Can I return it?
+  expected_decision: ask_customer
+  expected_sources:
+  - returns.md#return-window
+  - returns.md#items-that-cannot-be-returned
+  reference_answer: Ask which item or order the customer means.
+
+- id: q20
+  question: Do you run pottery workshops?
+  expected_decision: abstain
+  expected_sources: []
+  reference_answer: The documents do not cover workshops; escalate to the shop owner.
+
+- id: q21
+  question: Is there a discount on my second order?
+  expected_decision: abstain
+  expected_sources: []
+  reference_answer: The documents do not cover discounts; escalate to the shop owner.
+
+- id: q22
+  question: What is the warranty on the teapot infuser?
+  expected_decision: abstain
+  expected_sources: []
+  reference_answer: The documents do not cover warranties; escalate to the shop owner.
+
+- id: q23
+  question: I received a different item than the one I ordered. What happens now?
+  expected_decision: answer
+  expected_sources:
+  - damage_claims.md#wrong-item-received
+  reference_answer: Report it within 7 days with a photo; the shop sends the right item and
+    a prepaid label for the wrong one, with no shipping costs for the customer.
+
+- id: q24
+  question: My order has not shipped yet. Can I still cancel it?
+  expected_decision: answer
+  expected_sources:
+  - order_changes.md#cancelling-an-order
+  reference_answer: Yes, an order can be cancelled free of charge until it ships; a paid order
+    is refunded in full within 5 business days.
+
+- id: q25
+  question: The espresso cups are sold out. Can I pre-order them?
+  expected_decision: answer
+  expected_sources:
+  - stock.md#sold-out-items
+  - stock.md#restock-notifications
+  reference_answer: No pre-orders for sold out items; the customer can join the restock list
+    and gets one email when they are back.
+
+- id: q26
+  question: How long is a gift card valid?
+  expected_decision: answer
+  expected_sources:
+  - gift_cards.md#validity
+  reference_answer: 2 years from the date of purchase; it cannot be exchanged for cash.
+
+- id: q27
+  question: Do you deliver to Norway?
+  expected_decision: answer
+  expected_sources:
+  - shipping.md#other-european-countries
+  reference_answer: Yes, 5 to 10 business days for 14.90 EUR; customs duties are paid by the
+    customer.
+
+- id: q28
+  question: How do I get tea stains out of my mug?
+  expected_decision: answer
+  expected_sources:
+  - care_and_safety.md#cleaning-stains
+  reference_answer: Use a paste of baking soda and water with a soft sponge; no steel wool
+    or abrasive powders.
+
+- id: q29
+  question: Can I call you to talk about my order?
+  expected_decision: search_again
+  expected_sources:
+  - about.md#contact-and-response-times
+  reference_answer: No phone support; email with the order number, answered within 2 business
+    days.
+
+- id: q30
+  question: The tracking for my parcel has not changed for two weeks.
+  expected_decision: answer
+  expected_sources:
+  - damage_claims.md#lost-parcels
+  reference_answer: After 10 business days without movement the shop opens a claim with the
+    carrier and keeps the customer updated.
+
+- id: q31
+  question: What happens if I do not pay for my order?
+  expected_decision: answer
+  expected_sources:
+  - order_changes.md#unpaid-orders
+  reference_answer: Unpaid orders are cancelled automatically after 48 hours, with a reminder
+    after 24 hours.
+
+- id: q32
+  question: Can you make mugs with our company logo on them?
+  expected_decision: answer
+  expected_sources:
+  - custom_orders.md#what-we-make-to-order
+  reference_answer: No, the studio does not make pieces with printed logos, names or text.
+
+- id: q33
+  question: My new plate has a tiny pinhole in the glaze. Is that damage?
+  expected_decision: answer
+  expected_sources:
+  - damage_claims.md#small-chips-and-flaws
+  reference_answer: No, tiny glaze pinholes are part of handmade work; a chip you can feel
+    or a crack through the glaze is damage.
+
+- id: q34
+  question: Can I swap my mug for a different colour?
+  expected_decision: search_again
+  expected_sources:
+  - returns.md#exchanges
+  reference_answer: No direct swaps; return the mug within 14 days and place a new order for
+    the other one.

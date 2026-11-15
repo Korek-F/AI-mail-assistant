@@ -1,7 +1,7 @@
-import json
 from pathlib import Path
 
 import numpy as np
+import yaml
 
 from agent_project.knowledge import indexing
 from agent_project.knowledge.indexing import (
@@ -50,7 +50,7 @@ def test_split_document_keeps_source_and_title(tmp_path) -> None:
 
 def test_every_expected_source_is_a_fragment() -> None:
     sources = {fragment.source for fragment in load_fragments()}
-    questions = json.loads((ROOT / "eval" / "questions.json").read_text())
+    questions = yaml.safe_load((ROOT / "eval" / "questions.yaml").read_text())
     expected = {s for question in questions for s in question["expected_sources"]}
     assert expected <= sources
     assert len(sources) == len(load_fragments())

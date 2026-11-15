@@ -2,6 +2,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -66,6 +67,7 @@ def fingerprint(fragments: list[Fragment]) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
+@cache
 def embedding_model():
     from fastembed import TextEmbedding
 

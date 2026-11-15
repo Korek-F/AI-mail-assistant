@@ -12,7 +12,7 @@ shape. Dishwasher and microwave safe. Matches the Espresso Cup Set.
 Product ID: P02. Price: 36 EUR. Diameter: 16 cm, capacity: 700 ml. Deep blue
 glaze inside and out, with a darker ring where the glaze pools. A good size for
 cereal, soup, salad for one person or rice dishes. Dishwasher and microwave
-safe. The glaze is food safe like all our tableware glazes.
+safe.
 
 ## Ceramic Spoon Rest
 
