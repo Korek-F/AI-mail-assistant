@@ -22,8 +22,20 @@ def test_tool_schemas_per_mode() -> None:
     def names(mode):
         return [s["function"]["name"] for s in tool_schemas(mode)]
 
-    assert names("auto") == ["lookup_order", "load_skill", "save_draft", "finish"]
-    assert names("confirm") == ["lookup_order", "load_skill", "send_reply", "finish"]
+    assert names("auto") == [
+        "lookup_order",
+        "load_skill",
+        "search_knowledge",
+        "save_draft",
+        "finish",
+    ]
+    assert names("confirm") == [
+        "lookup_order",
+        "load_skill",
+        "search_knowledge",
+        "send_reply",
+        "finish",
+    ]
 
 
 def test_execute_rejects_unknown_tool() -> None:

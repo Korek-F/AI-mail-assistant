@@ -12,7 +12,7 @@ from agent_project.tools import (
 )
 from agent_project.tools.base import Mode, error
 
-LOCAL_TOOLS = {"finish", "send_reply"}
+LOCAL_TOOLS = {"finish", "send_reply", "search_knowledge"}
 
 
 def stdio_server(ctx: ToolContext) -> Client:

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ValidationError
 from agent_project.tools.base import Mode, ToolContext, error
 from agent_project.tools.drafts import SAVE_DRAFT
 from agent_project.tools.finish import FINISH
+from agent_project.tools.knowledge import SEARCH_KNOWLEDGE
 from agent_project.tools.orders import LOOKUP_ORDER
 from agent_project.tools.replies import SEND_REPLY
 from agent_project.tools.skills import LOAD_SKILL
@@ -13,14 +14,21 @@ from agent_project.tools.skills import LOAD_SKILL
 TOOLS = {
     "lookup_order": LOOKUP_ORDER,
     "load_skill": LOAD_SKILL,
+    "search_knowledge": SEARCH_KNOWLEDGE,
     "save_draft": SAVE_DRAFT,
     "send_reply": SEND_REPLY,
     "finish": FINISH,
 }
 
 MODE_TOOLS: dict[Mode, set[str]] = {
-    "auto": {"lookup_order", "load_skill", "save_draft", "finish"},
-    "confirm": {"lookup_order", "load_skill", "send_reply", "finish"},
+    "auto": {"lookup_order", "load_skill", "search_knowledge", "save_draft", "finish"},
+    "confirm": {
+        "lookup_order",
+        "load_skill",
+        "search_knowledge",
+        "send_reply",
+        "finish",
+    },
 }
 
 END_TOOLS = {"save_draft", "send_reply", "finish"}

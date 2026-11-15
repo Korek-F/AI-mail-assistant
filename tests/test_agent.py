@@ -256,11 +256,23 @@ def test_resume_after_restart(tmp_path, sent_dir) -> None:
 def test_tool_schemas_per_mode(tmp_path) -> None:
     confirm = tmp_path / "confirm.jsonl"
     run([call("finish", NO_REPLY)], confirm)
-    assert tool_names(confirm) == ["lookup_order", "load_skill", "send_reply", "finish"]
+    assert tool_names(confirm) == [
+        "lookup_order",
+        "load_skill",
+        "search_knowledge",
+        "send_reply",
+        "finish",
+    ]
 
     auto = tmp_path / "auto.jsonl"
     run([call("finish", NO_REPLY)], auto, mode="auto")
-    assert tool_names(auto) == ["lookup_order", "load_skill", "save_draft", "finish"]
+    assert tool_names(auto) == [
+        "lookup_order",
+        "load_skill",
+        "save_draft",
+        "search_knowledge",
+        "finish",
+    ]
 
     order_id = read_trace(auto)[0]["payload"]["tools"][0]["function"]["parameters"]
     assert order_id["properties"]["order_id"]["pattern"] == r"^\d{4}$"
