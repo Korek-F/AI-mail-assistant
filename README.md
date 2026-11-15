@@ -109,6 +109,19 @@ has `via: mcp` or `via: local`.
 
 Run the MCP server: `uv run python -m agent_project.mcp_server order_status`
 
+Build and search the shop knowledge index:
+
+```bash
+uv run python -m agent_project.knowledge.indexing
+uv run python -m agent_project.knowledge.search "Do you ship to Switzerland?"
+```
+
+Indexing splits `knowledge/*.md` into one fragment per `##` section with the
+source `file.md#heading-slug`, embeds them locally with FastEmbed
+(`BAAI/bge-small-en-v1.5`, model cached in `.cache/fastembed/`) and saves
+`.cache/knowledge_index.npz`. Search rebuilds the index when the documents
+changed and prints the top fragments with cosine scores.
+
 Run the inbox UI: `uv run streamlit run src/agent_project/ui.py`. Each button
 in the sidebar sends one email in. A background worker handles the queue one
 email at a time in `confirm` mode and saves every graph step to
