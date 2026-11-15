@@ -17,21 +17,12 @@ from agent_project.agent import (
     start_agent_run,
 )
 from agent_project.graph import build_agent_graph
+from agent_project.history import build_history
 from agent_project.llm import OpenRouterClient
 from agent_project.mail import read_email
 from agent_project.mcp_client import stdio_server
 from agent_project.paths import CHECKPOINTS_PATH, EMAILS_DIR, TRACES_DIR
 from agent_project.trace_report import write_markdown_trace
-
-ICONS = {
-    "queued": "⏳",
-    "running": "⚙️",
-    "waiting": "⏸️",
-    "reply": "✉️",
-    "needs_info": "❓",
-    "no_reply": "🚫",
-    "stopped": "⚠️",
-}
 
 
 def build_thread_config(thread_id: str) -> dict[str, Any]:
@@ -146,29 +137,24 @@ def get_thread_status(graph, thread_id: str) -> str:
 def format_thread_label(thread_id: str, status: str) -> str:
     stamp, email_name = thread_id.split("_", 1)
     time = stamp[9:15]
-    icon = ICONS.get(status, "❌")
-    return f"{icon} {email_name} · {time[:2]}:{time[2:4]}:{time[4:]}"
+    return f"[{status}] {email_name} · {time[:2]}:{time[2:4]}:{time[4:]}"
 
 
 def render_agent_log(messages: list[dict[str, Any]]) -> None:
-    tool_results = {
-        message["tool_call_id"]: message["content"]
-        for message in messages
-        if message["role"] == "tool"
-    }
-    for message in messages[2:]:
-        if message["role"] != "assistant":
-            continue
-        if message.get("content"):
-            st.markdown(message["content"])
-        for tool_call in message.get("tool_calls", []):
-            function = tool_call["function"]
-            st.code(
-                f"{function['name']}({function['arguments']})\n"
-                f"→ {tool_results.get(tool_call['id'], '...')}",
-                language=None,
-                wrap_lines=True,
-            )
+    for number, step in enumerate(build_history(messages=messages), 1):
+        st.markdown(f"**Step {number}**")
+        if step.text:
+            st.markdown(step.text)
+        for tool_call in step.tool_calls:
+            summary = ", ".join(str(value) for value in tool_call.arguments.values())
+            if len(summary) > 80:
+                summary = summary[:77] + "..."
+            with st.expander(f"`{tool_call.name}` [{tool_call.status}] {summary}"):
+                st.caption("Arguments")
+                st.json(tool_call.arguments)
+                st.caption(f"Result: {tool_call.status}")
+                if tool_call.result is not None:
+                    st.json(tool_call.result, expanded=1)
 
 
 def render_customer_email(messages: list[dict[str, Any]]) -> None:
@@ -243,9 +229,7 @@ def render_inbox(graph) -> None:
     log_column, side_column = st.columns([3, 2])
     with log_column:
         st.subheader("Agent")
-        st.caption(
-            f"{format_thread_label(thread_id=selected, status=status)} · {status}"
-        )
+        st.caption(format_thread_label(thread_id=selected, status=status))
         render_agent_log(messages=messages)
     with side_column:
         st.subheader("Customer email")

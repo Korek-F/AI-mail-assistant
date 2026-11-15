@@ -162,12 +162,12 @@ you decide on the proposed reply.
    time in `confirm` mode.
 5. Click a thread to open it. The middle column shows the agent's steps and tool
    calls, the right column shows the customer's email and the proposed reply.
-6. When the thread shows ⏸️, decide under the proposal: Send writes a mock email
+6. When the thread shows `[waiting]`, decide under the proposal: Send writes a mock email
    to `sent/`, Reject writes nothing, Revise sends your feedback back to the
    model for a new proposal. Your decisions go before new emails in the queue.
 
-Thread statuses: ⏳ queued, ⚙️ running, ⏸️ waiting for your decision, ✉️ reply,
-❓ needs info, 🚫 no reply, ⚠️ stopped, ❌ error. Every graph step is saved to
+Thread statuses: `queued`, `running`, `waiting` (for your decision), `reply`,
+`needs_info`, `no_reply`, `stopped`, `error: ...`. Every graph step is saved to
 `.cache/checkpoints.sqlite`, so waiting threads survive a restart. Traces go to
 `traces/<thread>.jsonl` and `.md`.
 
