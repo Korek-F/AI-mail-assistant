@@ -1,4 +1,9 @@
-from agent_project.evidence import EvidenceVerdict, apply_evidence_rules, parse_verdict
+from agent_project.evidence import (
+    EvidenceVerdict,
+    apply_evidence_rules,
+    check_reply,
+    parse_verdict,
+)
 
 
 def test_parse_verdict_reads_json_inside_text() -> None:
@@ -49,3 +54,18 @@ def test_missing_before_the_search_limit_searches_again() -> None:
     assert verdict.verdict == "retry"
     assert verdict.better_query == "failed delivery"
     assert reason == "search again first"
+
+
+def test_reply_may_cite_only_retrieved_sources() -> None:
+    reply = '{"outcome": "reply", "text": "Hi", "citations": ["made.md#up"]}'
+    problem = check_reply(arguments=reply, retrieved_sources=["returns.md#refunds"])
+    assert problem["code"] == "invalid_citation"
+
+    reply = '{"outcome": "reply", "text": "Hi", "citations": ["returns.md#refunds"]}'
+    assert (
+        check_reply(
+            arguments=reply,
+            retrieved_sources=["returns.md#refunds"],
+        )
+        is None
+    )

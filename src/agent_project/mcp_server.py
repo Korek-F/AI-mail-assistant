@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
+from pydantic import Field
 
 from agent_project.mail import read_email
 from agent_project.paths import EMAILS_DIR
@@ -39,8 +40,12 @@ def build_server(ctx: ToolContext) -> MCPServer:
             Literal["reply", "needs_info"], ReplyArgs.model_fields["outcome"]
         ],
         text: Annotated[str, ReplyArgs.model_fields["text"]],
+        citations: Annotated[
+            list[str] | None,
+            Field(description=ReplyArgs.model_fields["citations"].description),
+        ] = None,
     ) -> dict[str, Any]:
-        return call("save_draft", outcome=outcome, text=text)
+        return call("save_draft", outcome=outcome, text=text, citations=citations or [])
 
     return server
 

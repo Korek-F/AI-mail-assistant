@@ -18,7 +18,7 @@ def test_save_draft_writes_headers_and_text(tmp_path, monkeypatch) -> None:
     text = (tmp_path / result["draft"]).read_text(encoding="utf-8")
     assert text == (
         "To: anna.weber@example.com\nSubject: Re: Where is my order?\n"
-        "Outcome: reply\nEmail: order_status\n\nHello Anna, it shipped.\n"
+        "Outcome: reply\nEmail: order_status\nSources: -\n\nHello Anna, it shipped.\n"
     )
 
 

@@ -8,11 +8,15 @@ from agent_project.tools.base import Tool
 class FinishArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    outcome: Literal["no_reply"] = Field(
-        description="Always no_reply: spam, an unsafe request or nothing to answer."
+    outcome: Literal["no_reply", "escalate"] = Field(
+        description="no_reply: spam, an unsafe request or nothing to answer. "
+        "escalate: the shop documents or order data do not cover what the customer "
+        "needs, or the shop owner must decide."
     )
     note: str = Field(
-        max_length=1000, description="Short note for the shop owner explaining why."
+        max_length=1000,
+        description="Short note for the shop owner: why, and for escalate what is "
+        "missing.",
     )
 
 

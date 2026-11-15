@@ -21,9 +21,20 @@ class ToolCallView(BaseModel):
             return "ok"
         return self.result.get("code") or "error"
 
+    @property
+    def new_result(self) -> dict[str, Any]:
+        if self.result is None:
+            return {}
+        echoed = list(self.arguments.values())
+        return {
+            key: value
+            for key, value in self.result.items()
+            if key != "ok" and not any(value == argument for argument in echoed)
+        }
+
 
 class HistoryEntry(BaseModel):
-    title: str
+    title: str = ""
     text: str = ""
     note: str = ""
     tool_calls: list[ToolCallView] = []
@@ -52,10 +63,12 @@ def read_trace(trace_path: Path) -> list[dict[str, Any]]:
 
 def model_step_entry(payload: dict[str, Any]) -> HistoryEntry:
     text = (payload.get("text") or "").strip()
+    title = ""
     note = ""
     details = {}
     if LEAKED_TOOL_CALL.search(text):
         if not payload["tool_calls"]:
+            title = "`model text` [not run]"
             note = "The model wrote a tool call as plain text, so it was not run."
             details = {"raw_text": text}
         text = ""
@@ -64,7 +77,7 @@ def model_step_entry(payload: dict[str, Any]) -> HistoryEntry:
             filter(None, [note, f"{payload['error']}: reminded to use a tool."])
         )
     return HistoryEntry(
-        title=f"Step {payload['step']}: model",
+        title=title,
         text=text,
         note=note,
         tool_calls=[
@@ -80,16 +93,13 @@ def model_step_entry(payload: dict[str, Any]) -> HistoryEntry:
 
 
 def evidence_entry(payload: dict[str, Any]) -> HistoryEntry:
-    override = payload.get("override")
     return HistoryEntry(
-        title=f"Step {payload.get('step', '?')}: evidence check, {payload['verdict']}",
-        text=f"Query: {payload['query']}",
-        note=f"Changed by code: {override}" if override else "",
+        title=f"`evidence check` [{payload['verdict']}] {payload['query']}",
         details={
-            "sources": [
-                f"{r['source']} ({r['score']:.2f})" for r in payload["results"]
-            ],
+            "sources": payload.get("sources")
+            or [f"{r['source']} ({r['score']:.2f})" for r in payload["results"]],
             "model_verdict": payload["model_verdict"],
+            "changed_by_code": payload.get("override"),
         },
     )
 
@@ -119,3 +129,14 @@ def build_history(records: list[dict[str, Any]]) -> list[HistoryEntry]:
         elif event != "run_start":
             entries.append(HistoryEntry(title=event, details=payload))
     return entries
+
+
+def fragment_texts(messages: list[dict[str, Any]]) -> dict[str, str]:
+    texts = {}
+    for message in messages:
+        if message["role"] != "tool":
+            continue
+        for result in parse_json(text=message["content"]).get("results") or []:
+            if isinstance(result, dict) and "source" in result:
+                texts[result["source"]] = result.get("text", "")
+    return texts

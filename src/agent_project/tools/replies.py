@@ -46,5 +46,10 @@ SEND_REPLY = Tool(
     "Propose the reply to the customer. The shop owner then sends it, rejects "
     "it or asks for changes.",
     ReplyArgs,
-    lambda args, ctx: {"ok": True, "outcome": args.outcome, "reply": args.text},
+    lambda args, ctx: {
+        "ok": True,
+        "outcome": args.outcome,
+        "reply": args.text,
+        "citations": args.citations,
+    },
 )

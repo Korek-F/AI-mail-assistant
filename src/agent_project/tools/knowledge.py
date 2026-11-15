@@ -19,10 +19,12 @@ class SearchKnowledgeArgs(BaseModel):
 SEARCH_KNOWLEDGE = Tool(
     "Search the shop documents (shipping, returns, damage claims, care and safety, "
     "custom orders, products, stock, gift cards, order changes, contact) for one "
-    "customer question. Returns the best matching fragments with their source "
-    "names, the queries used and an evidence verdict: complete or missing (the "
-    "documents do not cover it). If the answer depends on something that neither "
-    "the email nor the order data tells, ask the customer with outcome needs_info.",
+    "customer question about shop rules or products. Do not use it for facts about "
+    "a specific order; lookup_order gives those. Returns the best matching "
+    "fragments with their source names, the queries used and an evidence verdict: "
+    "complete or missing (the documents do not cover it). If the answer depends on "
+    "something that neither the email nor the order data tells, ask the customer "
+    "with outcome needs_info.",
     SearchKnowledgeArgs,
     lambda args, ctx: {"ok": True, **args.model_dump()},
 )

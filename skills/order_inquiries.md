@@ -11,5 +11,6 @@ How to handle questions about order status, shipping and delivery.
 - `shipped`: give the carrier, tracking number and `estimated_delivery`.
 - `delivered`: give the delivery date.
 - `cancelled`: say the order was cancelled and give `cancel_reason`.
-- Questions about combining shipments, changing addresses or packing status
-  cannot be answered from order data. Use outcome `needs_info`.
+- Questions about combining shipments, changing addresses or shipping rules
+  are answered from `search_knowledge`. If the shop owner must arrange or
+  confirm something, finish with outcome `escalate` and say what in the note.

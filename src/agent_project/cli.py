@@ -61,6 +61,13 @@ def load_email(args: argparse.Namespace) -> Email:
 def ask_owner_for_decision(
     run_result: RunResult, tool_context: ToolContext
 ) -> dict[str, str]:
+    if run_result.outcome == "escalate":
+        print(f"\n--- Escalated to you ---\n{run_result.note}\n")
+        try:
+            text = input("Your reply to the customer (empty closes it): ").strip()
+        except (EOFError, KeyboardInterrupt):
+            text = ""
+        return {"action": "send", "text": text} if text else {"action": "reject"}
     print("\n--- Proposed reply ---")
     print(f"To:      {tool_context.sender}")
     print(f"Subject: Re: {tool_context.subject}\n")
@@ -154,6 +161,8 @@ def main() -> None:
         return
     print(f"Outcome: {result.outcome}")
     print(f"Note:    {result.note}")
+    if result.citations:
+        print(f"Sources: {', '.join(result.citations)}")
     if result.choice:
         print(f"Choice:  {result.choice}")
     if result.draft:

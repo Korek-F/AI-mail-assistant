@@ -1,9 +1,9 @@
-import json
 from typing import Any
 
 from langgraph.runtime import Runtime
 
 from agent_project.evidence import ASSESS_PROMPT, apply_evidence_rules, parse_verdict
+from agent_project.graph.messages import tool_message, total_cost
 from agent_project.graph.state import AgentState, RunDependencies
 from agent_project.knowledge.search import search_knowledge
 from agent_project.tracing import append_trace
@@ -13,13 +13,8 @@ def retrieve_knowledge(
     state: AgentState, runtime: Runtime[RunDependencies]
 ) -> dict[str, Any]:
     retrieval = state["retrieval"]
-    return {
-        "retrieval": {
-            **retrieval,
-            "queries": [*retrieval["queries"], retrieval["query"]],
-            "results": search_knowledge(query=retrieval["query"]),
-        }
-    }
+    results = search_knowledge(query=retrieval["query"])
+    return {"retrieval": {**retrieval, "results": results}}
 
 
 def assess_evidence(
@@ -28,77 +23,61 @@ def assess_evidence(
     run_dependencies = runtime.context
     retrieval = state["retrieval"]
     fragments = "\n\n".join(
-        f"[{result['source']}]\n{result['text']}" for result in retrieval["results"]
+        f"[{r['source']}]\n{r['text']}" for r in retrieval["results"]
     )
     model_response = run_dependencies.model_client.complete(
         messages=[
             {"role": "system", "content": ASSESS_PROMPT},
             {
                 "role": "user",
-                "content": f"Customer question: {retrieval['customer_question']}\n"
+                "content": f"Customer question: {retrieval['question']}\n"
                 f"Search query: {retrieval['query']}\n\nFragments:\n{fragments}",
             },
         ]
     )
+    searched = [a["query"] for a in retrieval["attempts"]] + [retrieval["query"]]
     model_verdict = parse_verdict(text=model_response.get("text"))
     verdict, override = apply_evidence_rules(
-        verdict=model_verdict, previous_queries=retrieval["queries"]
+        verdict=model_verdict, previous_queries=searched
     )
-    append_trace(
-        run_dependencies.trace_path,
-        "retrieval",
-        {
-            "step": state["step"] + 1,
-            "query": retrieval["query"],
-            "customer_question": retrieval["customer_question"],
-            "results": [
-                {"source": r["source"], "score": r["score"]}
-                for r in retrieval["results"]
-            ],
-            "model_verdict": model_verdict.model_dump(),
-            "verdict": verdict.verdict,
-            "override": override,
-        },
-    )
-    attempts = [
-        *retrieval["attempts"],
-        {
-            "query": retrieval["query"],
-            "verdict": verdict.verdict,
-            "missing_info": verdict.missing_info,
-            "sources": [
-                f"{r['source']} ({r['score']:.2f})" for r in retrieval["results"]
-            ],
-        },
-    ]
-    usage = model_response.get("usage") or {}
+    step = state["step"] + 1
+    attempt = {
+        "step": step,
+        "query": retrieval["query"],
+        "sources": [f"{r['source']} ({r['score']:.2f})" for r in retrieval["results"]],
+        "verdict": verdict.verdict,
+        "missing_info": verdict.missing_info,
+        "model_verdict": model_verdict.model_dump(),
+        "override": override,
+    }
+    append_trace(run_dependencies.trace_path, "retrieval", attempt)
+    attempts = [*retrieval["attempts"], attempt]
     update = {
-        "step": state["step"] + 1,
-        "cost": state["cost"] + (usage.get("cost") or 0.0),
+        "step": step,
+        "cost": total_cost(state=state, model_response=model_response),
     }
     if verdict.verdict == "retry":
+        query = verdict.better_query.strip()
         return {
             **update,
-            "retrieval": {
-                **retrieval,
-                "query": verdict.better_query.strip(),
-                "attempts": attempts,
-            },
+            "retrieval": {**retrieval, "query": query, "attempts": attempts},
         }
-    tool_result = {
+
+    complete = verdict.verdict == "complete"
+    result = {
         "ok": True,
         "verdict": verdict.verdict,
         "missing_info": verdict.missing_info,
         "attempts": attempts,
         "results": retrieval["results"],
     }
-    tool_message = {
-        "role": "tool",
-        "tool_call_id": retrieval["tool_call_id"],
-        "content": json.dumps(tool_result, ensure_ascii=False),
-    }
+    sources = [r["source"] for r in retrieval["results"]] if complete else []
     return {
         **update,
-        "messages": [*state["messages"], tool_message],
+        "messages": [
+            *state["messages"],
+            tool_message(tool_call_id=retrieval["tool_call_id"], result=result),
+        ],
         "retrieval": None,
+        "retrieved_sources": state.get("retrieved_sources", []) + sources,
     }

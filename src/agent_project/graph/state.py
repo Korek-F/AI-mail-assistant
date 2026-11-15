@@ -16,6 +16,8 @@ class AgentState(TypedDict):
     finished: dict[str, Any] | None
     proposal: dict[str, Any] | None
     retrieval: dict[str, Any] | None
+    retrieved_sources: list[str]
+    citations: list[str]
 
 
 @dataclass(frozen=True)

@@ -1,10 +1,11 @@
-import json
 from typing import Any
 
 from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 
+from agent_project.graph.messages import tool_message
 from agent_project.graph.state import AgentState, RunDependencies
+from agent_project.tools.base import error
 from agent_project.tools.replies import apply_owner_decision
 from agent_project.tracing import append_trace
 
@@ -16,39 +17,52 @@ def wait_for_owner_review(
 ) -> dict[str, Any]:
     run_dependencies = runtime.context
     proposal = state["proposal"]
-    owner_decision = interrupt(
-        {"outcome": proposal["outcome"], "reply": proposal["reply"]}
+    decision = interrupt({"outcome": proposal["outcome"], "reply": proposal["reply"]})
+    action = decision.get("action")
+    feedback = (decision.get("feedback") or "").strip()
+    text = (decision.get("text") or proposal["reply"]).strip()
+    invalid = (
+        action not in REVIEW_ACTIONS
+        or (action == "revise" and not feedback)
+        or (action == "send" and not text)
     )
-    action = owner_decision.get("action")
-    feedback = (owner_decision.get("feedback") or "").strip()
-    if action not in REVIEW_ACTIONS or (action == "revise" and not feedback):
-        raise ValueError(f"Invalid review decision: {owner_decision!r}")
+    if invalid:
+        raise ValueError(f"Invalid review decision: {decision!r}")
+    edited = text if text != proposal["reply"] else None
     append_trace(
         run_dependencies.trace_path,
         "review",
-        {"action": action, "feedback": feedback or None, "text": proposal["reply"]},
+        {
+            "action": action,
+            "feedback": feedback or None,
+            "text": proposal["reply"],
+            "sent_text": edited,
+        },
     )
+
+    finished = None
     if action == "revise":
-        tool_result = {
-            "ok": False,
-            "code": "owner_feedback",
+        result = {
+            **error("owner_feedback", "The shop owner asked for changes."),
             "owner_feedback": feedback,
-            "error": "The shop owner asked for changes. Propose a new reply.",
         }
     else:
-        tool_result = apply_owner_decision(
+        decided = apply_owner_decision(
             action=action,
             outcome=proposal["outcome"],
-            reply_text=proposal["reply"],
+            reply_text=text,
             tool_context=run_dependencies.tool_context,
         )
-    tool_message = {
-        "role": "tool",
-        "tool_call_id": proposal["tool_call_id"],
-        "content": json.dumps(tool_result, ensure_ascii=False),
-    }
+        result = finished = {
+            **decided,
+            "citations": proposal.get("citations", []),
+            "note": proposal.get("note", ""),
+        }
     return {
-        "messages": [*state["messages"], tool_message],
-        "finished": None if action == "revise" else tool_result,
+        "messages": [
+            *state["messages"],
+            tool_message(tool_call_id=proposal["tool_call_id"], result=result),
+        ],
+        "finished": finished,
         "proposal": None,
     }

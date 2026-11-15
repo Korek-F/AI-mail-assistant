@@ -1,0 +1,29 @@
+import json
+from typing import Any
+
+
+def assistant_message(model_response: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "role": "assistant",
+        "content": model_response.get("text"),
+        "tool_calls": [
+            {
+                "id": call["id"],
+                "type": "function",
+                "function": {"name": call["name"], "arguments": call["arguments"]},
+            }
+            for call in model_response["tool_calls"]
+        ],
+    }
+
+
+def tool_message(tool_call_id: str, result: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "role": "tool",
+        "tool_call_id": tool_call_id,
+        "content": json.dumps(result, ensure_ascii=False),
+    }
+
+
+def total_cost(state: dict[str, Any], model_response: dict[str, Any]) -> float:
+    return state["cost"] + ((model_response.get("usage") or {}).get("cost") or 0.0)

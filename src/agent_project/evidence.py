@@ -1,10 +1,11 @@
 import json
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
 from agent_project.paths import PROMPTS_DIR
+from agent_project.tools.base import error
 
 MAX_SEARCHES = 2
 ASSESS_PROMPT = (PROMPTS_DIR / "assess.md").read_text(encoding="utf-8").rstrip()
@@ -41,3 +42,21 @@ def apply_evidence_rules(
         return retry, None if verdict.verdict == "retry" else "search again first"
     missing_info = verdict.missing_info or "The searches did not find the answer."
     return EvidenceVerdict(verdict="missing", missing_info=missing_info), reason
+
+
+def check_reply(arguments: str, retrieved_sources: list[str]) -> dict[str, Any] | None:
+    try:
+        reply = json.loads(arguments or "{}")
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(reply, dict):
+        return None
+    citations = reply.get("citations") or []
+    unknown = [source for source in citations if source not in retrieved_sources]
+    if unknown:
+        return error(
+            "invalid_citation",
+            f"Not retrieved in this run: {unknown}. "
+            f"Cite only these sources: {sorted(set(retrieved_sources))}.",
+        )
+    return None

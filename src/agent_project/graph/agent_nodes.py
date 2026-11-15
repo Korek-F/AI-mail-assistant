@@ -1,11 +1,13 @@
-import json
 from typing import Any
 
 from langgraph.runtime import Runtime
 
+from agent_project.evidence import check_reply
+from agent_project.graph.messages import assistant_message, tool_message, total_cost
 from agent_project.graph.state import AgentState, RunDependencies
 from agent_project.mcp_client import LOCAL_TOOLS, call_tool
 from agent_project.tools import END_TOOLS
+from agent_project.tools.base import error
 from agent_project.tracing import append_trace
 
 
@@ -37,12 +39,14 @@ def write_step_trace(
     )
 
 
+REPLY_TOOLS = ("send_reply", "save_draft")
+
+
 def call_model(state: AgentState, runtime: Runtime[RunDependencies]) -> dict[str, Any]:
     run_dependencies = runtime.context
     model_response = run_dependencies.model_client.complete(
         messages=state["messages"], tools=run_dependencies.tool_schemas
     )
-    usage = model_response.get("usage") or {}
     step = state["step"] + 1
     messages = state["messages"]
     if not model_response.get("tool_calls"):
@@ -61,9 +65,22 @@ def call_model(state: AgentState, runtime: Runtime[RunDependencies]) -> dict[str
     return {
         "messages": messages,
         "step": step,
-        "cost": state["cost"] + (usage.get("cost") or 0.0),
+        "cost": total_cost(state=state, model_response=model_response),
         "response": model_response,
     }
+
+
+def blocked_call(
+    tool_call: dict[str, Any], state: AgentState, search_pending: bool
+) -> dict[str, Any] | None:
+    if tool_call["name"] == "search_knowledge" and search_pending:
+        return error("not_allowed", "Only one search_knowledge call per step.")
+    if tool_call["name"] in REPLY_TOOLS:
+        return check_reply(
+            arguments=tool_call["arguments"],
+            retrieved_sources=state.get("retrieved_sources", []),
+        )
+    return None
 
 
 async def execute_tool_calls(
@@ -71,75 +88,57 @@ async def execute_tool_calls(
 ) -> dict[str, Any]:
     run_dependencies = runtime.context
     model_response = state["response"]
-    tool_calls = model_response["tool_calls"]
-    assistant_message = {
-        "role": "assistant",
-        "content": model_response.get("text"),
-        "tool_calls": [
-            {
-                "id": tool_call["id"],
-                "type": "function",
-                "function": {
-                    "name": tool_call["name"],
-                    "arguments": tool_call["arguments"],
-                },
-            }
-            for tool_call in tool_calls
-        ],
-    }
-    messages = [*state["messages"], assistant_message]
+    assistant = assistant_message(model_response=model_response)
+    messages = [*state["messages"], assistant]
     tool_records = []
-    finished = None
-    proposal = None
-    retrieval = None
-    for index, tool_call in enumerate(tool_calls):
-        tool_result = await call_tool(
+    update = {"finished": None, "proposal": None, "retrieval": None}
+    for index, tool_call in enumerate(model_response["tool_calls"]):
+        name = tool_call["name"]
+        result = blocked_call(
+            tool_call=tool_call, state=state, search_pending=bool(update["retrieval"])
+        ) or await call_tool(
             session=run_dependencies.mcp_session,
-            name=tool_call["name"],
+            name=name,
             arguments=tool_call["arguments"],
             ctx=run_dependencies.tool_context,
         )
         tool_records.append(
             {
-                "name": tool_call["name"],
-                "via": "local" if tool_call["name"] in LOCAL_TOOLS else "mcp",
+                "name": name,
+                "via": "local" if name in LOCAL_TOOLS else "mcp",
                 "arguments": tool_call["arguments"],
-                "result": tool_result,
+                "result": result,
             }
         )
-        if tool_call["name"] == "search_knowledge" and tool_result["ok"]:
-            if retrieval:
-                tool_result = {
-                    "ok": False,
-                    "code": "not_allowed",
-                    "error": "Only one search_knowledge call per step.",
-                }
-                tool_records[-1]["result"] = tool_result
-            else:
-                retrieval = {
-                    "tool_call_id": tool_call["id"],
-                    "query": tool_result["question"],
-                    "customer_question": tool_result["question"],
-                    "queries": [],
-                    "results": [],
-                    "attempts": [],
-                }
-                continue
-        if tool_call["name"] == "send_reply" and tool_result["ok"]:
-            proposal = {**tool_result, "tool_call_id": tool_call["id"]}
+        if not result["ok"]:
+            messages.append(tool_message(tool_call_id=tool_call["id"], result=result))
+            continue
+        if name == "search_knowledge":
+            update["retrieval"] = {
+                "tool_call_id": tool_call["id"],
+                "question": result["question"],
+                "query": result["question"],
+                "results": [],
+                "attempts": [],
+            }
+            continue
+        if name in REPLY_TOOLS:
+            update["citations"] = result.get("citations", [])
+        escalated = (
+            result.get("outcome") == "escalate"
+            and run_dependencies.tool_context.mode == "confirm"
+        )
+        if name == "send_reply" or escalated:
+            update["proposal"] = {
+                "reply": "",
+                **result,
+                "tool_call_id": tool_call["id"],
+            }
         else:
-            messages.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": tool_call["id"],
-                    "content": json.dumps(tool_result, ensure_ascii=False),
-                }
-            )
-        if tool_call["name"] in END_TOOLS and tool_result["ok"]:
-            finished = None if proposal else tool_result
-            assistant_message["tool_calls"] = assistant_message["tool_calls"][
-                : index + 1
-            ]
+            messages.append(tool_message(tool_call_id=tool_call["id"], result=result))
+        if name in END_TOOLS:
+            update["finished"] = None if update["proposal"] else result
+            assistant["tool_calls"] = assistant["tool_calls"][: index + 1]
             break
     write_step_trace(
         run_dependencies=run_dependencies,
@@ -148,9 +147,4 @@ async def execute_tool_calls(
         tool_records=tool_records,
         nudge=None,
     )
-    return {
-        "messages": messages,
-        "finished": finished,
-        "proposal": proposal,
-        "retrieval": retrieval,
-    }
+    return {"messages": messages, **update}

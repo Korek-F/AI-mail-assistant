@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +37,7 @@ class RunResult:
     sent: str | None = None
     choice: str | None = None
     error: str | None = None
+    citations: list[str] = field(default_factory=list)
 
 
 def build_tool_context(email: Email, mode: Mode) -> ToolContext:
@@ -103,6 +104,8 @@ async def run_graph_until_pause_or_end(
             cost=state["cost"],
             outcome=proposal["outcome"],
             reply=proposal["reply"],
+            citations=proposal.get("citations", []),
+            note=proposal.get("note", ""),
         )
     finished = state["finished"]
     if finished:
@@ -116,6 +119,7 @@ async def run_graph_until_pause_or_end(
             draft=finished.get("draft"),
             sent=finished.get("sent"),
             choice=finished.get("choice"),
+            citations=finished.get("citations", []),
         )
     else:
         result = RunResult(
@@ -167,6 +171,8 @@ async def start_agent_run(
         "finished": None,
         "proposal": None,
         "retrieval": None,
+        "retrieved_sources": [],
+        "citations": [],
     }
     return await run_graph_until_pause_or_end(
         graph=graph,

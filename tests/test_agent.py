@@ -420,3 +420,16 @@ def test_search_again_then_answer_follows_the_evidence(tmp_path, monkeypatch) ->
     assert tool_result["verdict"] == "complete"
     assert [a["verdict"] for a in tool_result["attempts"]] == ["retry", "complete"]
     assert tool_result["results"][0]["source"] == "returns.md#exchanges"
+
+
+def test_escalation_waits_for_the_owner_reply(tmp_path, sent_dir) -> None:
+    trace = tmp_path / "trace.jsonl"
+    escalate = {"outcome": "escalate", "note": "No rule for gift wrapping."}
+    user = FakeUser({"action": "send", "text": "Hello Anna, we will check."})
+    result = run([call("finish", escalate)], trace, user=user)
+
+    assert user.shown == [""]
+    assert result.outcome == "escalate"
+    assert result.choice == "send"
+    sent = (sent_dir / result.sent).read_text(encoding="utf-8")
+    assert "Hello Anna, we will check." in sent

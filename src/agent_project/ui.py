@@ -17,7 +17,7 @@ from agent_project.agent import (
     start_agent_run,
 )
 from agent_project.graph import build_agent_graph
-from agent_project.history import build_history, read_trace
+from agent_project.history import build_history, fragment_texts, read_trace
 from agent_project.llm import OpenRouterClient
 from agent_project.mail import read_email
 from agent_project.mcp_client import stdio_server
@@ -143,7 +143,8 @@ def format_thread_label(thread_id: str, status: str) -> str:
 def render_agent_log(thread_id: str) -> None:
     trace_path = TRACES_DIR / f"{thread_id}.jsonl"
     for entry in build_history(records=read_trace(trace_path=trace_path)):
-        st.markdown(f"**{entry.title}**")
+        if entry.title and not entry.details:
+            st.caption(entry.title)
         if entry.note:
             st.caption(entry.note)
         if entry.text:
@@ -155,11 +156,11 @@ def render_agent_log(thread_id: str) -> None:
             with st.expander(f"`{tool_call.name}` [{tool_call.status}] {summary}"):
                 st.caption("Arguments")
                 st.json(tool_call.arguments)
-                st.caption(f"Result: {tool_call.status}")
-                if tool_call.result is not None:
-                    st.json(tool_call.result, expanded=1)
+                if tool_call.new_result:
+                    st.caption(f"Result: {tool_call.status}")
+                    st.json(tool_call.new_result, expanded=1)
         if entry.details:
-            with st.expander("Details"):
+            with st.expander(entry.title or "Details"):
                 st.json(entry.details, expanded=1)
 
 
@@ -175,17 +176,32 @@ def render_reply_panel(
     proposal = state_values.get("proposal")
     worker = get_worker()
     if status == "waiting" and proposal:
+        escalated = proposal["outcome"] == "escalate"
         st.markdown(f"**Outcome:** `{proposal['outcome']}`")
-        st.text(proposal["reply"])
+        if proposal.get("note"):
+            st.caption(proposal["note"])
+        reply_text = st.text_area(
+            "Your reply" if escalated else "Reply (you can edit it)",
+            value=proposal["reply"],
+            key=f"reply_{thread_id}",
+            height=220,
+        )
         send_column, reject_column = st.columns(2)
         if send_column.button("Send", key=f"send_{thread_id}", type="primary"):
-            worker.enqueue_decision(
-                thread_id=thread_id, owner_decision={"action": "send"}
-            )
-        if reject_column.button("Reject", key=f"reject_{thread_id}"):
+            if reply_text.strip():
+                worker.enqueue_decision(
+                    thread_id=thread_id,
+                    owner_decision={"action": "send", "text": reply_text},
+                )
+            else:
+                st.warning("Write the reply first.")
+        reject_label = "Close without reply" if escalated else "Reject"
+        if reject_column.button(reject_label, key=f"reject_{thread_id}"):
             worker.enqueue_decision(
                 thread_id=thread_id, owner_decision={"action": "reject"}
             )
+        if escalated:
+            return
         feedback = st.text_area("What should change?", key=f"feedback_{thread_id}")
         if st.button("Revise", key=f"revise_{thread_id}"):
             if feedback.strip():
@@ -243,6 +259,12 @@ def render_inbox(graph) -> None:
             render_customer_email(messages=messages)
         st.subheader("Proposed reply")
         render_reply_panel(thread_id=selected, state_values=state_values, status=status)
+        if state_values.get("citations"):
+            st.subheader("Sources used")
+            texts = fragment_texts(messages=messages)
+            for source in state_values["citations"]:
+                st.markdown(f"`{source}`")
+                st.text(texts.get(source, "Text not found in this thread."))
 
 
 def main() -> None:
