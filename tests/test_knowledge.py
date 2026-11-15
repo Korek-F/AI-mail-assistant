@@ -70,7 +70,15 @@ def test_rank_orders_by_cosine_similarity() -> None:
 
 
 def test_search_builds_index_and_returns_sources(tmp_path, monkeypatch) -> None:
+    fragments = [
+        Fragment("care.md#dishwasher", "Care: Dishwasher\nMugs are dishwasher safe."),
+        Fragment(
+            "shipping.md#switzerland", "Shipping: Switzerland\nSwitzerland 5 days."
+        ),
+        Fragment("returns.md#refunds", "Returns: Refunds\nRefund in 5 days."),
+    ]
     monkeypatch.setattr(indexing, "embedding_model", WordCountModel)
+    monkeypatch.setattr(indexing, "load_fragments", lambda: fragments)
     index_path = tmp_path / "index.npz"
 
     hits = search_knowledge(
@@ -78,6 +86,6 @@ def test_search_builds_index_and_returns_sources(tmp_path, monkeypatch) -> None:
     )
 
     assert index_path.exists()
-    assert hits[0]["source"] == "shipping.md#united-kingdom-and-switzerland"
+    assert hits[0]["source"] == "shipping.md#switzerland"
     assert set(hits[0]) == {"source", "text", "score"}
     assert len(hits) == 2
