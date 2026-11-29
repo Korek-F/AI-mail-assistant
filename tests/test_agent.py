@@ -523,3 +523,26 @@ def test_escalation_may_cite_only_retrieved_sources(tmp_path) -> None:
     first = read_trace(trace)[1]["payload"]["tool_calls"][0]["result"]
     assert first["code"] == "invalid_citation"
     assert result.outcome == "no_reply"
+
+
+def test_no_reply_is_refused_after_the_sender_order_was_found(tmp_path) -> None:
+    trace = tmp_path / "trace.jsonl"
+    responses = [
+        call("lookup_order", LOOKUP),
+        call("finish", NO_REPLY),
+        call("save_draft", {"outcome": "needs_info", "text": "Please send a photo."}),
+    ]
+    result = run(responses, trace, mode="auto")
+
+    refused = read_trace(trace)[2]["payload"]["tool_calls"][0]["result"]
+    assert refused["code"] == "not_allowed"
+    assert result.outcome == "needs_info"
+
+
+def test_no_reply_is_allowed_when_the_order_belongs_to_someone_else(tmp_path) -> None:
+    trace = tmp_path / "trace.jsonl"
+    result = run(
+        [call("lookup_order", {"order_id": "1045"}), call("finish", NO_REPLY)], trace
+    )
+
+    assert result.outcome == "no_reply"

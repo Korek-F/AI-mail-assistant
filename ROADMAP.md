@@ -167,9 +167,15 @@ application controls, plus run instructions for both modes and the MCP server.
   `.cache/`, a `search_knowledge` tool, and the loop rewritten as a LangGraph
   graph: answer, search again, other tool, ask user, missing evidence. Code checks that citations come only from retrieved
   fragments. Optionally, past emails are indexed with a sender filter.
-- **Stage 4: Visual input and safety.** A complaint email with a product photo.
-  The model returns one structured action validated with Pydantic; only approved
-  actions run in a sandbox. Tests cover unclear images and prompt injection.
+- **Stage 4: Visual input and safety.** A complaint email names a photo in an
+  `Attachment:` header. `inspect_photo` describes the photo in a separate model
+  call and the agent decides from the description and the damage rules. Every
+  tool call is validated with Pydantic and the mode policy; replies and
+  escalations go to owner review. A fixed evaluation (`eval/cases.yaml`, one
+  case per email plus a tool failure) runs three times. Deterministic control
+  added after a reproduced failure: `finish(no_reply)` is refused once
+  `lookup_order` found the sender's own order. Report:
+  `evidence/stage4_report.md`.
 - **Stage 5: Final presentation.** One claim, architecture, a representative
   run, an evaluation set run at least three times, one failure with its safety
   control, cost from traces and a release decision.

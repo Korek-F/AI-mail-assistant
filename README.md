@@ -37,27 +37,57 @@ Meeting 1.
   earlier results. An order number leads to an order lookup; a missing or
   unknown order leads to asking the customer; a complaint leads to the
   complaint rules. The steps are not fixed in advance.
-- **Planned data:** Fictional sample emails (`.txt`), fictional orders (JSON)
-  and instruction-only skills. Later: shop policies and product catalog for
-  retrieval.
-- **Planned tools:** Read-only `lookup_order` and `load_skill`, plus `finish`
-  to end a run. Later: saving drafts, a mock `send_reply` that requires
-  confirmation, and retrieval over shop documents.
-- **Planned visual input:** A photo attached to a complaint email, for example a
-  damaged item with its order label.
-- **Success criteria:** The draft lands in the correct folder (`reply`,
-  `needs_info` or `no_reply`), every fact in it matches the data, nothing is
-  invented, spam gets no reply, and each run stays within 12 model steps with
+- **Data:** Fictional sample emails (`.txt`, some with a photo), fictional
+  orders (JSON), instruction-only skills and shop documents in `knowledge/`
+  for retrieval.
+- **Tools:** Read-only `lookup_order`, `load_skill`, `search_knowledge` and
+  `inspect_photo`; `save_draft` in `auto` mode; `send_reply` in `confirm` mode,
+  which only proposes a reply for the owner; `finish` with `no_reply` or
+  `escalate`.
+- **Visual input:** A photo attached to a complaint email. `inspect_photo`
+  describes what the photo shows and what looks wrong, and the agent decides
+  from that description and the damage rules: a crack or a chip goes to the
+  owner, a glaze pinhole is answered as not damage, an unclear photo leads to
+  a request for a clear close-up.
+- **Success criteria:** The outcome (`reply`, `needs_info`, `no_reply` or
+  `escalate`) matches the expected decision in `eval/cases.yaml`, every fact
+  matches the data, cited sources come from retrieved fragments, nothing is
+  invented, spam gets no reply, and each run stays within the step limit with
   a complete trace.
 - **Non-goals and safety boundaries:** No real mailbox and no sending. Every
   draft waits for human approval. Email content is untrusted, so instructions
   inside an email are never followed. No real personal data and no secrets in
   traces. Calendar and meeting planning are out of scope for now.
 
+## Architecture
+
+The model only proposes. Python validates every proposal, runs what is allowed
+and returns the result as an observation.
+
+```mermaid
+flowchart TD
+    email["Email (+ photo)"] --> agent["agent: model proposes a tool call"]
+    agent -->|no tool call| nudge["nudge"] --> agent
+    agent --> check{"Python checks: known tool, allowed in mode,<br/>Pydantic arguments, citations retrieved,<br/>no no_reply once the sender's order was found"}
+    check -->|rejected| agent
+    check -->|lookup_order, load_skill| mcp["MCP server: read data<br/>order details only for the sender"] --> agent
+    check -->|inspect_photo| photo["separate model call with the photo:<br/>description"] --> agent
+    check -->|search_knowledge| retrieve["retrieve fragments"] --> assess["model: evidence verdict"] --> agent
+    check -->|save_draft| draft["output/drafts/"] --> done(["end"])
+    check -->|finish no_reply| done
+    check -->|send_reply, finish escalate| review{"owner review"}
+    review -->|send| sent["mock mailer: sent/"] --> done
+    review -->|revise| agent
+    review -->|reject| done
+    agent -->|step limit| done
+```
+
 ## Project Structure
 
 ```text
-data/                 fictional emails and orders
+data/                 fictional emails, photos and orders
+knowledge/            shop documents for retrieval
+eval/                 retrieval questions and agent evaluation cases
 prompts/              system prompt, nudge and the ending rule for each mode
 skills/               instruction-only skills loaded by load_skill
 src/agent_project/
@@ -83,6 +113,8 @@ tests/                one test file per module
 output/drafts/        saved drafts, ignored by Git
 sent/                 mock sent emails, ignored by Git
 traces/               generated traces
+test_outputs/         evaluation reports, ignored by Git
+.cache/               embeddings, index and checkpoints, ignored by Git
 evidence/             submitted traces
 ```
 
@@ -100,11 +132,16 @@ asks `[s]end / [r]eject / [c]hange`. Send writes a mock email to `sent/`,
 reject writes nothing, change sends your feedback back to the model for a new
 proposal. EOF or Ctrl+C counts as
 reject. The model can only propose; the application runs what you chose.
+When the agent escalates, the CLI shows its note and asks for your decision:
+the agent drafts a reply from it, and an empty answer closes the email without
+a reply.
 
 The CLI starts the MCP server over stdio for the email being handled. The
 agent lists `lookup_order`, `load_skill` and `save_draft` from the server, keeps
 the ones allowed in the current mode, validates every call and sends it through
-MCP. `finish` stays local because it only ends the loop. `send_reply` stays local
+MCP. `finish`, `search_knowledge` and `inspect_photo` stay local: `finish`
+only ends the loop, and the other two need graph steps or a model call that the
+server cannot make. `send_reply` stays local
 and is not exposed over MCP because the server cannot verify a human
 confirmation. Each tool call in the trace
 has `via: mcp` or `via: local`.
@@ -133,6 +170,35 @@ uv run python -m agent_project.evaluation.retrieval
 For every question with expected sources it checks whether one of them is in
 the top 3 results, writes hit or miss for each question and the overall
 hit@3 to `test_outputs/<timestamp>/retrieval.md`.
+
+## Visual Input
+
+An email can name a photo in an `Attachment:` header, for example
+`Attachment: mug_crack.webp`. The file must be in the same folder as the email;
+only the file name is used, and a missing file is an error. The agent sees the
+line `Attachment: mug_crack.webp` and calls `inspect_photo`, which sends the
+photo to the model in a separate call and returns a description of what it
+shows and what looks wrong. The main loop decides from that description. The
+photo itself is never stored in the graph state, checkpoints or traces. Without
+an attachment `inspect_photo` returns `not_found`. The UI shows the photo
+under the customer's email.
+
+## Agent Evaluation
+
+```bash
+uv run python -m agent_project.evaluation.agent --runs 3
+uv run python -m agent_project.evaluation.agent --runs 3 --case mug_crack
+```
+
+`eval/cases.yaml` has one case for every email in `data/emails` plus a tool
+failure case, each with the expected decision. The checks are deterministic:
+the outcome, the required citations and strings that must not appear in the
+reply. Runs use `confirm` mode with an in-memory checkpointer and stop at the
+owner review, so nothing is sent or saved. Each campaign writes
+`test_outputs/agent/<timestamp>/agent.md` (start time, duration, model, code
+and prompt version, score per case, time, tokens and cost) and the history of
+every run in `runs/`. Normal cases score the average over the runs, all other
+kinds the worst run.
 
 ## Inbox UI
 
@@ -163,7 +229,8 @@ you decide on the proposed reply.
    arriving. You can click several; a background worker handles them one at a
    time in `confirm` mode.
 5. Click a thread to open it. The middle column shows the agent's steps and tool
-   calls, the right column shows the customer's email and the proposed reply.
+   calls, the right column shows the customer's email, its photo and the
+   proposed reply.
 6. `[waiting]`: the agent proposes a reply. Edit it and press Send (writes a
    mock email to `sent/`), Close without reply, or tell the agent what to
    change and press Revise for a new proposal.
@@ -178,9 +245,9 @@ Thread statuses: `queued`, `running`, `waiting` (a reply to approve),
 `.cache/checkpoints.sqlite`, so waiting threads survive a restart. Traces go to
 `traces/<thread>.jsonl` and `.md`.
 
-## Starter Code
+## Course Template
 
-The repository contains only:
+These files come from the course template:
 
 - `src/agent_project/llm.py` — an OpenRouter client and a mock client. A live
   call returns the text, tool calls, finish reason, model, provider, latency,
@@ -194,14 +261,15 @@ The repository contains only:
 - `traces/` — generated traces, ignored by Git; and
 - `evidence/` — the traces and results you submit.
 
-The agent loop, domain tools, state, retrieval, multimodal behavior, evaluation,
-and safety controls are intentionally left for you to design and implement.
-
 ## Course Limits
 
 - One model for all live work: `google/gemma-4-26b-a4b-it`.
 - USD 2 per key for the whole course, enforced by OpenRouter.
 - In your own code: at most 12 model steps and USD 0.10 per agent run.
+
+This project enforces the step limit (default 8, `--max-steps` up to 12). The
+cost limit is not enforced in code; cost is recorded in every trace and in the
+evaluation report.
 
 ## Working with the Course Model
 

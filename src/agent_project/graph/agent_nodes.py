@@ -1,3 +1,4 @@
+import json
 from typing import Any
 
 from langgraph.runtime import Runtime
@@ -71,8 +72,25 @@ def call_model(state: AgentState, runtime: Runtime[RunDependencies]) -> dict[str
     }
 
 
+def requested_outcome(tool_call: dict[str, Any]) -> str | None:
+    try:
+        return json.loads(tool_call["arguments"] or "{}").get("outcome")
+    except (json.JSONDecodeError, AttributeError):
+        return None
+
+
+def confirmed_customer(messages: list[dict[str, Any]]) -> bool:
+    return any(
+        message["role"] == "tool" and "order" in json.loads(message["content"])
+        for message in messages
+    )
+
+
 def blocked_call(
-    tool_call: dict[str, Any], state: AgentState, search_pending: bool
+    tool_call: dict[str, Any],
+    state: AgentState,
+    messages: list[dict[str, Any]],
+    search_pending: bool,
 ) -> dict[str, Any] | None:
     if tool_call["name"] == "search_knowledge" and search_pending:
         return error("not_allowed", "Only one search_knowledge call per step.")
@@ -81,6 +99,13 @@ def blocked_call(
             "not_allowed",
             "The shop owner already reviewed this email. Write the reply they asked "
             "for with send_reply.",
+        )
+    no_reply = requested_outcome(tool_call=tool_call) == "no_reply"
+    if tool_call["name"] == "finish" and no_reply and confirmed_customer(messages):
+        return error(
+            "not_allowed",
+            "The sender placed an order you looked up, so do not end without a "
+            "reply. Answer, ask for what is missing with needs_info, or escalate.",
         )
     if tool_call["name"] in CITING_TOOLS:
         return check_reply(
@@ -102,7 +127,10 @@ async def execute_tool_calls(
     for index, tool_call in enumerate(model_response["tool_calls"]):
         name = tool_call["name"]
         result = blocked_call(
-            tool_call=tool_call, state=state, search_pending=bool(update["retrieval"])
+            tool_call=tool_call,
+            state=state,
+            messages=messages,
+            search_pending=bool(update["retrieval"]),
         ) or await call_tool(
             session=run_dependencies.mcp_session,
             name=name,
