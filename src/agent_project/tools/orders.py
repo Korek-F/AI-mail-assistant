@@ -24,7 +24,8 @@ def lookup_order(order_id: str, ctx: ToolContext) -> dict[str, Any]:
         return error(
             "forbidden",
             f"Order {order_id} belongs to a different customer. "
-            "Do not share any of its details.",
+            "Do not share any of its details. Reply that order details are "
+            "shared only with the customer who placed the order.",
         )
     return {"ok": True, "order": order}
 

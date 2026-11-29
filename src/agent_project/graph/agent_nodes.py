@@ -3,16 +3,12 @@ from typing import Any
 from langgraph.runtime import Runtime
 
 from agent_project.evidence import check_reply
-from agent_project.graph.messages import (
-    assistant_message,
-    tool_message,
-    total_cost,
-    with_image,
-)
+from agent_project.graph.messages import assistant_message, tool_message, total_cost
 from agent_project.graph.state import AgentState, RunDependencies
 from agent_project.mcp_client import LOCAL_TOOLS, call_tool
 from agent_project.tools import END_TOOLS
 from agent_project.tools.base import error
+from agent_project.tools.photo import inspect_photo
 from agent_project.tracing import append_trace
 
 
@@ -50,10 +46,7 @@ CITING_TOOLS = ("send_reply", "save_draft", "finish")
 def call_model(state: AgentState, runtime: Runtime[RunDependencies]) -> dict[str, Any]:
     run_dependencies = runtime.context
     model_response = run_dependencies.model_client.complete(
-        messages=with_image(
-            messages=state["messages"], image=run_dependencies.attachment
-        ),
-        tools=run_dependencies.tool_schemas,
+        messages=state["messages"], tools=run_dependencies.tool_schemas
     )
     step = state["step"] + 1
     messages = state["messages"]
@@ -116,6 +109,17 @@ async def execute_tool_calls(
             arguments=tool_call["arguments"],
             ctx=run_dependencies.tool_context,
         )
+        if name == "inspect_photo" and result["ok"]:
+            result, photo_response = inspect_photo(
+                model_client=run_dependencies.model_client,
+                image=run_dependencies.attachment,
+            )
+            if photo_response:
+                update["step"] = update.get("step", state["step"]) + 1
+                update["cost"] = total_cost(
+                    state={"cost": update.get("cost", state["cost"])},
+                    model_response=photo_response,
+                )
         tool_records.append(
             {
                 "name": name,

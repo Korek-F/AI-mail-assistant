@@ -52,6 +52,18 @@ def test_invalid_arguments_are_rejected() -> None:
     assert result["code"] == "invalid_args"
 
 
+def test_tool_exception_is_a_tool_failure(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(
+        "agent_project.tools.orders.ORDERS_PATH", tmp_path / "missing.json"
+    )
+    result = call("lookup_order", {"order_id": "1042"})
+    assert result == {
+        "ok": False,
+        "code": "tool_failed",
+        "error": "Tool lookup_order failed. Do not retry it.",
+    }
+
+
 def test_unknown_tool_is_rejected() -> None:
     result = call("send_email", {})
     assert result["code"] == "unknown_tool"

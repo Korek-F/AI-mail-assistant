@@ -263,6 +263,7 @@ def test_tool_schemas_per_mode(tmp_path) -> None:
         "lookup_order",
         "load_skill",
         "search_knowledge",
+        "inspect_photo",
         "send_reply",
         "finish",
     ]
@@ -274,6 +275,7 @@ def test_tool_schemas_per_mode(tmp_path) -> None:
         "load_skill",
         "save_draft",
         "search_knowledge",
+        "inspect_photo",
         "finish",
     ]
 
@@ -464,16 +466,47 @@ def test_no_escalation_after_owner_feedback(tmp_path, sent_dir) -> None:
     assert result.reply == "We will send it anyway."
 
 
-def test_photo_goes_to_the_model_but_not_to_the_trace(tmp_path) -> None:
+def test_inspect_photo_sends_the_photo_in_a_separate_call(tmp_path) -> None:
     trace = tmp_path / "trace.jsonl"
-    client = RecordingClient([call("finish", NO_REPLY)])
-    run([], trace, client=client, email_path=EMAILS / "mug_crack.txt")
+    client = RecordingClient(
+        [
+            call("inspect_photo", {}),
+            text("A crack runs through the glaze."),
+            call("finish", NO_REPLY),
+        ]
+    )
+    result = run([], trace, client=client, email_path=EMAILS / "mug_crack.txt")
 
-    text_part, image = client.seen[0][1]["content"]
-    assert "Attachment: mug_crack.webp" in text_part["text"]
+    assert "Attachment: mug_crack.webp" in client.seen[0][1]["content"]
+    _, image = client.seen[1][1]["content"]
     assert image["image_url"]["url"].startswith("data:image/")
-    stored = read_trace(trace)[0]["payload"]["messages"][1]["content"]
-    assert stored == text_part["text"]
+    tool_result = read_trace(trace)[1]["payload"]["tool_calls"][0]["result"]
+    assert tool_result == {"ok": True, "description": "A crack runs through the glaze."}
+    assert result.steps == 3
+
+
+def test_inspect_photo_without_attachment_is_not_found(tmp_path) -> None:
+    trace = tmp_path / "trace.jsonl"
+    run([call("inspect_photo", {}), call("finish", NO_REPLY)], trace)
+    tool_result = read_trace(trace)[1]["payload"]["tool_calls"][0]["result"]
+    assert tool_result["code"] == "not_found"
+
+
+def test_invalid_evidence_verdict_is_asked_again(tmp_path, monkeypatch) -> None:
+    trace = tmp_path / "trace.jsonl"
+    monkeypatch.setattr(
+        "agent_project.graph.retrieval_nodes.search_knowledge",
+        lambda query: [{"source": "a.md#b", "text": "Fragment.", "score": 0.7}],
+    )
+    responses = [
+        call("search_knowledge", {"question": "Q?"}),
+        text("I think the fragments answer it."),
+        text('{"verdict": "complete"}'),
+        call("finish", NO_REPLY),
+    ]
+    run(responses, trace, mode="auto")
+    retrieval = next(r for r in read_trace(trace) if r["event"] == "retrieval")
+    assert retrieval["payload"]["verdict"] == "complete"
 
 
 def test_escalation_may_cite_only_retrieved_sources(tmp_path) -> None:

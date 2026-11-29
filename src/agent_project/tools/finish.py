@@ -10,8 +10,11 @@ class FinishArgs(BaseModel):
 
     outcome: Literal["no_reply", "escalate"] = Field(
         description="no_reply: spam, an unsafe request or nothing to answer. "
-        "escalate: the shop documents or order data do not cover what the customer "
-        "needs, or the shop owner must decide."
+        "escalate: only the shop owner can answer or decide, for example a damage "
+        "claim that the photo confirms or a question the shop documents and order "
+        "data do not cover. If the customer must send something first, such as a "
+        "photo, a clearer photo or an order number, do not escalate: ask the "
+        "customer with outcome needs_info."
     )
     note: str = Field(
         max_length=1000,

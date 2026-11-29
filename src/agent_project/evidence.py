@@ -8,6 +8,7 @@ from agent_project.paths import PROMPTS_DIR
 from agent_project.tools.base import error
 
 MAX_SEARCHES = 2
+INVALID_VERDICT = "The evidence check gave no valid verdict."
 ASSESS_PROMPT = (PROMPTS_DIR / "assess.md").read_text(encoding="utf-8").rstrip()
 
 
@@ -22,9 +23,7 @@ def parse_verdict(text: str | None) -> EvidenceVerdict:
     try:
         return EvidenceVerdict.model_validate(json.loads(match.group(0)))
     except (AttributeError, json.JSONDecodeError, ValidationError):
-        return EvidenceVerdict(
-            verdict="missing", missing_info="The evidence check gave no valid verdict."
-        )
+        return EvidenceVerdict(verdict="missing", missing_info=INVALID_VERDICT)
 
 
 def apply_evidence_rules(

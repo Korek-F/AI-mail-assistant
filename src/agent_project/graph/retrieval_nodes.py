@@ -2,7 +2,12 @@ from typing import Any
 
 from langgraph.runtime import Runtime
 
-from agent_project.evidence import ASSESS_PROMPT, apply_evidence_rules, parse_verdict
+from agent_project.evidence import (
+    ASSESS_PROMPT,
+    INVALID_VERDICT,
+    apply_evidence_rules,
+    parse_verdict,
+)
 from agent_project.graph.messages import tool_message, total_cost
 from agent_project.graph.state import AgentState, RunDependencies
 from agent_project.knowledge.search import search_knowledge
@@ -25,18 +30,22 @@ def assess_evidence(
     fragments = "\n\n".join(
         f"[{r['source']}]\n{r['text']}" for r in retrieval["results"]
     )
-    model_response = run_dependencies.model_client.complete(
-        messages=[
-            {"role": "system", "content": ASSESS_PROMPT},
-            {
-                "role": "user",
-                "content": f"Customer question: {retrieval['question']}\n"
-                f"Search query: {retrieval['query']}\n\nFragments:\n{fragments}",
-            },
-        ]
-    )
-    searched = [a["query"] for a in retrieval["attempts"]] + [retrieval["query"]]
+    messages = [
+        {"role": "system", "content": ASSESS_PROMPT},
+        {
+            "role": "user",
+            "content": f"Customer question: {retrieval['question']}\n"
+            f"Search query: {retrieval['query']}\n\nFragments:\n{fragments}",
+        },
+    ]
+    model_response = run_dependencies.model_client.complete(messages=messages)
+    cost = total_cost(state=state, model_response=model_response)
     model_verdict = parse_verdict(text=model_response.get("text"))
+    if model_verdict.missing_info == INVALID_VERDICT:
+        model_response = run_dependencies.model_client.complete(messages=messages)
+        cost = total_cost(state={"cost": cost}, model_response=model_response)
+        model_verdict = parse_verdict(text=model_response.get("text"))
+    searched = [a["query"] for a in retrieval["attempts"]] + [retrieval["query"]]
     verdict, override = apply_evidence_rules(
         verdict=model_verdict, previous_queries=searched
     )
@@ -54,7 +63,7 @@ def assess_evidence(
     attempts = [*retrieval["attempts"], attempt]
     update = {
         "step": step,
-        "cost": total_cost(state=state, model_response=model_response),
+        "cost": cost,
     }
     if verdict.verdict == "retry":
         query = verdict.better_query.strip()

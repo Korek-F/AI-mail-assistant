@@ -12,7 +12,7 @@ from agent_project.tools import (
 )
 from agent_project.tools.base import Mode, error
 
-LOCAL_TOOLS = {"finish", "send_reply", "search_knowledge"}
+LOCAL_TOOLS = {"finish", "send_reply", "search_knowledge", "inspect_photo"}
 
 
 def stdio_server(ctx: ToolContext) -> Client:
@@ -61,6 +61,5 @@ async def call_tool(
         return problem
     result = await session.call_tool(name, args.model_dump())
     if result.is_error or result.structured_content is None:
-        text = " ".join(getattr(part, "text", "") for part in result.content)
-        return error("invalid_args", text or f"Tool {name} failed.")
+        return error("tool_failed", f"Tool {name} failed. Do not retry it.")
     return result.structured_content

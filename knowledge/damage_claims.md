@@ -62,5 +62,4 @@ size are part of handmade work and are not damage. A chip that you can feel
 with your finger or a crack that goes through the glaze is damage. If you are
 not sure, send us a close-up photo in good light and we will tell you whether
 it counts as damage before you decide what to do. If the photo is blurry, too
-dark or cropped, we ask for a clear close-up before we can assess it. We assess
-the photo, but only the shop owner approves a refund or a replacement.
+dark or cropped, we ask for a clear close-up before we can assess it.

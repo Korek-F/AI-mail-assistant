@@ -26,6 +26,7 @@ def test_tool_schemas_per_mode() -> None:
         "lookup_order",
         "load_skill",
         "search_knowledge",
+        "inspect_photo",
         "save_draft",
         "finish",
     ]
@@ -33,6 +34,7 @@ def test_tool_schemas_per_mode() -> None:
         "lookup_order",
         "load_skill",
         "search_knowledge",
+        "inspect_photo",
         "send_reply",
         "finish",
     ]

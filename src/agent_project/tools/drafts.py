@@ -13,9 +13,11 @@ class ReplyArgs(BaseModel):
 
     outcome: Literal["reply", "needs_info"] = Field(
         description=(
-            "reply: the draft fully answers the email. "
-            "needs_info: the draft asks the customer to clarify something, such as "
-            "which product, order or country they mean."
+            "reply: the draft answers the customer's questions, also when the "
+            "answer is no. "
+            "needs_info: the draft cannot answer until the customer sends "
+            "something, such as an order number, a photo, a clearer photo or "
+            "which product they mean."
         )
     )
     text: Annotated[
