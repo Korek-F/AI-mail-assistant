@@ -12,9 +12,10 @@ from agent_project.agent import (
     run_agent,
 )
 from agent_project.graph import build_agent_graph
+from agent_project.history.trace_report import write_markdown_trace
 from agent_project.llm import OpenRouterClient
 from agent_project.mail import Email, read_email
-from agent_project.mcp_client import stdio_server
+from agent_project.mcp.client import stdio_server
 from agent_project.paths import (
     CHECKPOINTS_PATH,
     DRAFTS_DIR,
@@ -26,7 +27,6 @@ from agent_project.paths import (
 from agent_project.tools import ToolContext
 from agent_project.tools.base import Mode
 from agent_project.tools.replies import SHOP_ADDRESS
-from agent_project.trace_report import write_markdown_trace
 
 CHOICES = {"s": "send", "r": "reject", "c": "revise"}
 

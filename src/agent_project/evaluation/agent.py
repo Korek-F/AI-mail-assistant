@@ -19,9 +19,10 @@ from mcp import Client
 
 from agent_project.agent import MAX_STEPS, RunResult, build_tool_context, run_agent
 from agent_project.graph import build_agent_graph
+from agent_project.history.trace_report import write_markdown_trace
 from agent_project.llm import OpenRouterClient
 from agent_project.mail import read_email
-from agent_project.mcp_server import build_server
+from agent_project.mcp.server import build_server
 from agent_project.paths import (
     EMAILS_DIR,
     EVAL_CASES_PATH,
@@ -30,7 +31,6 @@ from agent_project.paths import (
     SKILLS_DIR,
     TEST_OUTPUTS_DIR,
 )
-from agent_project.trace_report import write_markdown_trace
 
 BLOCKED_CODES = {
     "unknown_tool",

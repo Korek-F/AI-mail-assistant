@@ -2,14 +2,14 @@ from typing import Any
 
 from langgraph.runtime import Runtime
 
-from agent_project.evidence import check_reply
 from agent_project.graph.messages import assistant_message, tool_message, total_cost
 from agent_project.graph.state import AgentState, RunDependencies
-from agent_project.mcp_client import LOCAL_TOOLS, call_tool
+from agent_project.history.tracing import append_trace
+from agent_project.knowledge.evidence import check_reply
+from agent_project.mcp.client import LOCAL_TOOLS, call_tool
 from agent_project.tools import END_TOOLS
 from agent_project.tools.base import error
 from agent_project.tools.photo import inspect_photo
-from agent_project.tracing import append_trace
 
 
 def write_step_trace(

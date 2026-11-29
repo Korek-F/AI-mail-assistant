@@ -5,9 +5,9 @@ from langgraph.types import interrupt
 
 from agent_project.graph.messages import tool_message
 from agent_project.graph.state import AgentState, RunDependencies
+from agent_project.history.tracing import append_trace
 from agent_project.tools.base import error
 from agent_project.tools.replies import apply_owner_decision
-from agent_project.tracing import append_trace
 
 REVIEW_ACTIONS = {"send", "reject", "revise"}
 

@@ -14,7 +14,7 @@ from agent_project.agent import (
 )
 from agent_project.graph import build_agent_graph
 from agent_project.mail import read_email
-from agent_project.mcp_server import build_server
+from agent_project.mcp.server import build_server
 
 EMAILS = Path(__file__).resolve().parents[1] / "data" / "emails"
 EMAIL = EMAILS / "order_status.txt"

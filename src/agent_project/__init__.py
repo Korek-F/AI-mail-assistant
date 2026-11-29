@@ -1,7 +1,7 @@
 """Student agent project."""
 
+from agent_project.history.tracing import append_trace
 from agent_project.llm import MockClient, ModelClient, OpenRouterClient, image_part
-from agent_project.tracing import append_trace
 
 __all__ = [
     "MockClient",

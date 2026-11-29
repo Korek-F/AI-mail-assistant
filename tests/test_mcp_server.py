@@ -4,8 +4,8 @@ from typing import Any
 
 from mcp import Client
 
-from agent_project.mcp_client import call_tool
-from agent_project.mcp_server import build_server
+from agent_project.mcp.client import call_tool
+from agent_project.mcp.server import build_server
 from agent_project.tools import ToolContext
 
 CTX = ToolContext(

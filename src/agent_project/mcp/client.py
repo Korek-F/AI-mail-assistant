@@ -21,7 +21,7 @@ def stdio_server(ctx: ToolContext) -> Client:
             command=sys.executable,
             args=[
                 "-m",
-                "agent_project.mcp_server",
+                "agent_project.mcp.server",
                 "--sender",
                 ctx.sender,
                 "--subject",

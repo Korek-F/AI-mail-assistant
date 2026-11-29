@@ -13,12 +13,12 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from agent_project.agent import build_tool_context, run_agent
 from agent_project.graph import build_agent_graph
-from agent_project.history import build_history, fragment_texts, read_trace
+from agent_project.history.entries import build_history, fragment_texts, read_trace
+from agent_project.history.trace_report import write_markdown_trace
 from agent_project.llm import OpenRouterClient
 from agent_project.mail import read_email
-from agent_project.mcp_client import stdio_server
+from agent_project.mcp.client import stdio_server
 from agent_project.paths import CHECKPOINTS_PATH, EMAILS_DIR, TRACES_DIR
-from agent_project.trace_report import write_markdown_trace
 
 
 def build_thread_config(thread_id: str) -> dict[str, Any]:

@@ -6,13 +6,13 @@ from langgraph.types import Command
 from mcp import Client
 
 from agent_project.graph import RunDependencies
+from agent_project.history.tracing import append_trace
 from agent_project.llm import ModelClient
 from agent_project.mail import Email
-from agent_project.mcp_client import list_tool_schemas
+from agent_project.mcp.client import list_tool_schemas
 from agent_project.paths import PROMPTS_DIR
 from agent_project.tools import ToolContext, list_skills
 from agent_project.tools.base import Mode
-from agent_project.tracing import append_trace
 
 MAX_STEPS = 8
 

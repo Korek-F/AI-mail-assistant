@@ -61,22 +61,24 @@ data/                 fictional emails and orders
 prompts/              system prompt, nudge and the ending rule for each mode
 skills/               instruction-only skills loaded by load_skill
 src/agent_project/
-  agent.py            agent loop
+  agent.py            run_agent entry point
   cli.py              run the agent on one email
-  mcp_server.py       local MCP server: lookup_order, load_skill
-  mcp_client.py       agent side: starts the server, lists and calls its tools
-  mail.py             email parser
+  mail.py             email parser, Attachment header
   paths.py            project paths
-  trace_report.py     Markdown report from a JSONL trace
-  llm.py, tracing.py  course template
-  tools/
-    base.py           Tool definition
-    registry.py       tool list, schemas and validated execution
-    orders.py         lookup_order
-    skills.py         load_skill, list_skills
-    drafts.py         save_draft
-    replies.py        send_reply, email message and mock mailer
-    finish.py         finish
+  llm.py              course template
+  graph/              LangGraph nodes: agent, tools, review, retrieve, assess
+  tools/              tool definitions, registry and validated execution
+  knowledge/          indexing, search and the evidence check
+  mcp/
+    server.py         local MCP server: lookup_order, load_skill, save_draft
+    client.py         agent side: starts the server, lists and calls its tools
+  history/
+    tracing.py        course template: JSON Lines trace helper
+    trace_report.py   Markdown report from a JSONL trace
+    entries.py        agent log entries for the UI
+  ui/
+    app.py            Streamlit inbox
+  evaluation/         retrieval and agent evaluation
 tests/                one test file per module
 output/drafts/        saved drafts, ignored by Git
 sent/                 mock sent emails, ignored by Git
@@ -107,7 +109,7 @@ and is not exposed over MCP because the server cannot verify a human
 confirmation. Each tool call in the trace
 has `via: mcp` or `via: local`.
 
-Run the MCP server: `uv run python -m agent_project.mcp_server order_status`
+Run the MCP server: `uv run python -m agent_project.mcp.server order_status`
 
 Build and search the shop knowledge index:
 
@@ -152,7 +154,7 @@ you decide on the proposed reply.
 3. Start the UI:
 
    ```bash
-   uv run streamlit run src/agent_project/ui.py
+   uv run streamlit run src/agent_project/ui/app.py
    ```
 
    The browser opens at http://localhost:8501. Stop it with `Ctrl+C`.
@@ -186,7 +188,7 @@ The repository contains only:
   limited to 1,024 tokens. If a provider returns an empty reply instead of the
   model's answer, the client retries once on another provider.
   `image_part(path)` adds an image to a message;
-- `src/agent_project/tracing.py` — a JSON Lines trace helper;
+- `src/agent_project/history/tracing.py` — a JSON Lines trace helper;
 - `tests/test_setup.py` — setup checks;
 - `data/` — approved project data;
 - `traces/` — generated traces, ignored by Git; and

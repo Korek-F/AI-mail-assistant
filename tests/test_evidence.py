@@ -1,4 +1,4 @@
-from agent_project.evidence import (
+from agent_project.knowledge.evidence import (
     EvidenceVerdict,
     apply_evidence_rules,
     check_reply,
