@@ -274,6 +274,9 @@ def render_inbox(graph) -> None:
         st.subheader("Customer email")
         if messages:
             render_customer_email(messages=messages)
+        attachment = read_email(email_path_for_thread(thread_id=selected)).attachment
+        if attachment:
+            st.image(str(attachment))
         render_reply_panel(thread_id=selected, state_values=state_values, status=status)
         if state_values.get("citations"):
             st.subheader("Sources used")

@@ -3,7 +3,12 @@ from typing import Any
 from langgraph.runtime import Runtime
 
 from agent_project.evidence import check_reply
-from agent_project.graph.messages import assistant_message, tool_message, total_cost
+from agent_project.graph.messages import (
+    assistant_message,
+    tool_message,
+    total_cost,
+    with_image,
+)
 from agent_project.graph.state import AgentState, RunDependencies
 from agent_project.mcp_client import LOCAL_TOOLS, call_tool
 from agent_project.tools import END_TOOLS
@@ -39,13 +44,16 @@ def write_step_trace(
     )
 
 
-REPLY_TOOLS = ("send_reply", "save_draft")
+CITING_TOOLS = ("send_reply", "save_draft", "finish")
 
 
 def call_model(state: AgentState, runtime: Runtime[RunDependencies]) -> dict[str, Any]:
     run_dependencies = runtime.context
     model_response = run_dependencies.model_client.complete(
-        messages=state["messages"], tools=run_dependencies.tool_schemas
+        messages=with_image(
+            messages=state["messages"], image=run_dependencies.attachment
+        ),
+        tools=run_dependencies.tool_schemas,
     )
     step = state["step"] + 1
     messages = state["messages"]
@@ -81,7 +89,7 @@ def blocked_call(
             "The shop owner already reviewed this email. Write the reply they asked "
             "for with send_reply.",
         )
-    if tool_call["name"] in REPLY_TOOLS:
+    if tool_call["name"] in CITING_TOOLS:
         return check_reply(
             arguments=tool_call["arguments"],
             retrieved_sources=state.get("retrieved_sources", []),
@@ -128,7 +136,7 @@ async def execute_tool_calls(
                 "attempts": [],
             }
             continue
-        if name in REPLY_TOOLS:
+        if name in CITING_TOOLS:
             update["citations"] = result.get("citations", [])
         escalated = (
             result.get("outcome") == "escalate"

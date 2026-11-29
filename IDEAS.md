@@ -24,3 +24,12 @@ fusion. Dense search alone missed exact words in the first retrieval report:
 q29 ("Can I call you") did not find "We do not offer phone support" and q34
 ("Can I swap my mug") did not find "We do not swap items directly". Measure
 hit@3 and MRR before and after.
+
+## LLM-as-judge for reply quality
+
+The agent evaluation checks only deterministic facts: outcome, required
+citations and forbidden strings. A judge model could also score whether the
+reply answers every question, matches the reply style skill and states only
+facts from the order data and cited fragments. Add it after the deterministic
+evaluation is stable. Use a fixed rubric, keep the judge model and prompt in
+the report, and check it against a few hand-labelled replies first.

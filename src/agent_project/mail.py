@@ -12,6 +12,7 @@ class Email:
     subject: str
     date: str
     body: str
+    attachment: Path | None = None
 
 
 def read_email(path: str | Path) -> Email:
@@ -34,6 +35,12 @@ def read_email(path: str | Path) -> Email:
     if not body.strip():
         raise ValueError(f"{path.name}: empty body")
 
+    attachment = None
+    if headers.get("Attachment"):
+        attachment = path.parent / Path(headers["Attachment"]).name
+        if not attachment.is_file():
+            raise ValueError(f"{path.name}: attachment {attachment.name} not found")
+
     return Email(
         path=path,
         sender=headers["From"],
@@ -41,4 +48,5 @@ def read_email(path: str | Path) -> Email:
         subject=headers["Subject"],
         date=headers["Date"],
         body=body.strip(),
+        attachment=attachment,
     )

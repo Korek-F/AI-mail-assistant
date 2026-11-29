@@ -51,10 +51,12 @@ def build_tool_context(email: Email, mode: Mode) -> ToolContext:
 
 def build_initial_messages(email: Email, ending: str) -> list[dict[str, Any]]:
     skills = "\n".join(f"- {name}: {text}" for name, text in list_skills().items())
+    attachment = f"Attachment: {email.attachment.name}\n" if email.attachment else ""
     content = (
         "Email to handle:\n<email>\n"
         f"From: {email.sender}\nTo: {email.recipient}\n"
-        f"Subject: {email.subject}\nDate: {email.date}\n\n{email.body}\n</email>"
+        f"Subject: {email.subject}\nDate: {email.date}\n{attachment}\n"
+        f"{email.body}\n</email>"
     )
     return [
         {
@@ -104,6 +106,7 @@ async def run_agent(
         tool_schemas=await list_tool_schemas(mcp_session, tool_context.mode),
         nudge=NUDGE.format(ending=ending),
         max_steps=max_steps,
+        attachment=email.attachment,
     )
     if owner_decision is not None:
         graph_input = Command(resume=owner_decision)

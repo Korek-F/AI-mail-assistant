@@ -30,3 +30,4 @@ class RunDependencies:
     tool_schemas: list[dict[str, Any]]
     nudge: str
     max_steps: int
+    attachment: Path | None = None

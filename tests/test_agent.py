@@ -16,7 +16,8 @@ from agent_project.graph import build_agent_graph
 from agent_project.mail import read_email
 from agent_project.mcp_server import build_server
 
-EMAIL = Path(__file__).resolve().parents[1] / "data" / "emails" / "order_status.txt"
+EMAILS = Path(__file__).resolve().parents[1] / "data" / "emails"
+EMAIL = EMAILS / "order_status.txt"
 
 LOOKUP = {"order_id": "1042"}
 REPLY = {"outcome": "reply", "text": "Hello Anna, it shipped."}
@@ -85,9 +86,10 @@ def run(
     mode: str = "confirm",
     user: FakeUser | None = None,
     client: MockClient | None = None,
+    email_path: Path = EMAIL,
     **kwargs,
 ) -> RunResult:
-    email = read_email(EMAIL)
+    email = read_email(email_path)
     user = user or FakeUser(REJECT)
     model_client = client or MockClient(responses)
     tool_context = build_tool_context(email=email, mode=mode)
@@ -460,3 +462,31 @@ def test_no_escalation_after_owner_feedback(tmp_path, sent_dir) -> None:
     assert blocked[0]["code"] == "not_allowed"
     assert result.choice == "send"
     assert result.reply == "We will send it anyway."
+
+
+def test_photo_goes_to_the_model_but_not_to_the_trace(tmp_path) -> None:
+    trace = tmp_path / "trace.jsonl"
+    client = RecordingClient([call("finish", NO_REPLY)])
+    run([], trace, client=client, email_path=EMAILS / "mug_crack.txt")
+
+    text_part, image = client.seen[0][1]["content"]
+    assert "Attachment: mug_crack.webp" in text_part["text"]
+    assert image["image_url"]["url"].startswith("data:image/")
+    stored = read_trace(trace)[0]["payload"]["messages"][1]["content"]
+    assert stored == text_part["text"]
+
+
+def test_escalation_may_cite_only_retrieved_sources(tmp_path) -> None:
+    trace = tmp_path / "trace.jsonl"
+    escalate = {
+        "outcome": "escalate",
+        "note": "Crack in the glaze.",
+        "citations": ["damage_claims.md#small-chips-and-flaws"],
+    }
+    result = run(
+        [call("finish", escalate), call("finish", NO_REPLY)], trace, mode="auto"
+    )
+
+    first = read_trace(trace)[1]["payload"]["tool_calls"][0]["result"]
+    assert first["code"] == "invalid_citation"
+    assert result.outcome == "no_reply"
