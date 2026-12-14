@@ -225,7 +225,7 @@ def render_result(finished: dict[str, Any]) -> None:
     if finished.get("note"):
         st.caption(finished["note"])
     if finished.get("sent"):
-        st.caption(f"Sent: sent/{finished['sent']}")
+        st.caption(f"Sent: output/sent/{finished['sent']}")
 
 
 def render_reply_panel(

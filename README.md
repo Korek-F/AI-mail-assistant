@@ -76,7 +76,7 @@ flowchart TD
     check -->|save_draft| draft["output/drafts/"] --> done(["end"])
     check -->|finish no_reply| done
     check -->|send_reply, finish escalate| review{"owner review"}
-    review -->|send| sent["mock mailer: sent/"] --> done
+    review -->|send| sent["mock mailer: output/sent/"] --> done
     review -->|revise| agent
     review -->|reject| done
     agent -->|step limit| done
@@ -111,7 +111,7 @@ src/agent_project/
   evaluation/         retrieval and agent evaluation
 tests/                one test file per module
 output/drafts/        saved drafts, ignored by Git
-sent/                 mock sent emails, ignored by Git
+output/sent/          mock sent emails, ignored by Git
 traces/               generated traces
 test_outputs/         evaluation reports, ignored by Git
 .cache/               embeddings, index and checkpoints, ignored by Git
@@ -129,7 +129,7 @@ uv run python -m agent_project.cli order_status --mode confirm
 `auto` needs no human: the run ends by saving a draft to `output/drafts/`.
 `confirm` (the default): `send_reply` only proposes the reply. The graph pauses
 in the `review` node, saves its state to `.cache/checkpoints.sqlite` and the CLI
-asks `[s]end / [r]eject / [c]hange`. Send writes a mock email to `sent/`,
+asks `[s]end / [r]eject / [c]hange`. Send writes a mock email to `output/sent/`,
 reject writes nothing, change sends your feedback back to the model for a new
 proposal. EOF or Ctrl+C counts as
 reject. The model can only propose; the application runs what you chose.
@@ -233,7 +233,7 @@ you decide on the proposed reply.
    calls, the right column shows the customer's email, its photo and the
    proposed reply.
 6. `[waiting]`: the agent proposes a reply. Edit it and press Send (writes a
-   mock email to `sent/`), Close without reply, or tell the agent what to
+   mock email to `output/sent/`), Close without reply, or tell the agent what to
    change and press Revise for a new proposal.
 7. `[escalated]`: the agent could not answer and says what is missing. Write
    your decision and press Draft reply; the agent drafts a reply from it, which
