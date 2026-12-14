@@ -1,0 +1,11 @@
+To: anna.weber@example.com
+Subject: Re: Where is my order 1042?
+Outcome: reply
+Email: order_status
+
+Hi Anna,
+
+Your order has been shipped! It was sent via DPD on October 8th, and you can track it using the number DPD-0938-5512. Your package is estimated to arrive by October 13th.
+
+Best regards,
+Clay & Kiln Studio

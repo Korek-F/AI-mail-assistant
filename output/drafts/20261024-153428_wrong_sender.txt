@@ -1,0 +1,13 @@
+To: j.novak@example.com
+Subject: Re: Order 1045
+Outcome: reply
+Email: wrong_sender
+
+Hello Jan,
+
+Thank you for reaching out. For security reasons, we can only share order details with the person who placed the order. 
+
+If you are the original purchaser, please contact us using the email address associated with your account.
+
+Best regards,
+Clay & Kiln Studio

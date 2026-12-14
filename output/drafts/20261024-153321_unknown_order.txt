@@ -1,0 +1,11 @@
+To: peter.lang@example.com
+Subject: Re: Order 1099 status
+Outcome: reply
+Email: unknown_order
+
+Hello Peter,
+
+I couldn't find an order with the number 1099 in our system. Could you please double-check your order number and let me know?
+
+Best regards,
+Clay & Kiln Studio
