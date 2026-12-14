@@ -34,7 +34,7 @@ async def run_thread_job(
     graph, thread_id: str, owner_decision: dict[str, str] | None
 ) -> None:
     email = read_email(email_path_for_thread(thread_id=thread_id))
-    tool_context = build_tool_context(email=email, mode="confirm")
+    tool_context = build_tool_context(email=email)
     trace_path = TRACES_DIR / f"{thread_id}.jsonl"
     async with stdio_server(ctx=tool_context) as mcp_session:
         await run_agent(

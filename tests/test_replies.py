@@ -13,7 +13,6 @@ CTX = ToolContext(
     sender="anna.weber@example.com",
     subject="Where is my order?",
     name="order_status",
-    mode="confirm",
 )
 
 

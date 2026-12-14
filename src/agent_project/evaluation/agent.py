@@ -127,14 +127,14 @@ async def run_email(
     started = time.perf_counter()
     with orders:
         async with Client(
-            build_server(build_tool_context(email=email, mode="auto"))
+            build_server(build_tool_context(email=email))
         ) as mcp_session:
             result = await run_agent(
                 email=email,
                 model_client=model_client,
                 mcp_session=mcp_session,
                 trace_path=trace_path,
-                tool_context=build_tool_context(email=email, mode="confirm"),
+                tool_context=build_tool_context(email=email),
                 graph=build_agent_graph(checkpointer=InMemorySaver()),
                 thread_id=trace_path.stem,
             )

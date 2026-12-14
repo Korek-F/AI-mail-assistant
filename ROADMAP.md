@@ -78,7 +78,9 @@ server used by the agent, and runs where an observation changes the plan.
 
 **Usage:** `uv run python -m agent_project.cli order_status --mode confirm`
 
-**Modes** (`--mode`, default `confirm`):
+**Modes** (`--mode`, default `confirm`). *Removed after Stage 4: there is one
+mode. Every tool is offered; `send_reply` and escalations wait for the owner,
+`save_draft` saves `needs_info` replies without sending them.*
 
 - `auto`: no human in the loop. The run ends by saving a draft. `send_reply` is
   not offered to the model.

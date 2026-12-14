@@ -3,14 +3,8 @@ from typing import Any
 
 from mcp import Client, StdioServerParameters
 
-from agent_project.tools import (
-    MODE_TOOLS,
-    ToolContext,
-    execute_tool,
-    tool_schemas,
-    validate_call,
-)
-from agent_project.tools.base import Mode, error
+from agent_project.tools import ToolContext, execute_tool, tool_schemas, validate_call
+from agent_project.tools.base import error
 
 LOCAL_TOOLS = {"finish", "send_reply", "search_knowledge", "inspect_photo"}
 
@@ -33,7 +27,7 @@ def stdio_server(ctx: ToolContext) -> Client:
     )
 
 
-async def list_tool_schemas(session: Client, mode: Mode) -> list[dict[str, Any]]:
+async def list_tool_schemas(session: Client) -> list[dict[str, Any]]:
     listed = await session.list_tools()
     remote = [
         {
@@ -45,9 +39,8 @@ async def list_tool_schemas(session: Client, mode: Mode) -> list[dict[str, Any]]
             },
         }
         for tool in listed.tools
-        if tool.name in MODE_TOOLS[mode]
     ]
-    local = [s for s in tool_schemas(mode) if s["function"]["name"] in LOCAL_TOOLS]
+    local = [s for s in tool_schemas() if s["function"]["name"] in LOCAL_TOOLS]
     return remote + local
 
 

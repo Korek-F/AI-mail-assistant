@@ -83,7 +83,6 @@ def sent_dir(tmp_path, monkeypatch) -> Path:
 def run(
     responses: list[dict],
     trace: Path,
-    mode: str = "confirm",
     user: FakeUser | None = None,
     client: MockClient | None = None,
     email_path: Path = EMAIL,
@@ -92,14 +91,14 @@ def run(
     email = read_email(email_path)
     user = user or FakeUser(REJECT)
     model_client = client or MockClient(responses)
-    tool_context = build_tool_context(email=email, mode=mode)
+    tool_context = build_tool_context(email=email)
     checkpoints = str(trace.with_suffix(".sqlite"))
 
     async def main() -> RunResult:
         async with (
             AsyncSqliteSaver.from_conn_string(checkpoints) as checkpointer,
             Client(
-                build_server(build_tool_context(email=email, mode="auto"))
+                build_server(build_tool_context(email=email))
             ) as mcp_session,
         ):
             graph = build_agent_graph(checkpointer=checkpointer)
@@ -217,7 +216,7 @@ def test_resume_after_restart(tmp_path, sent_dir) -> None:
     trace = tmp_path / "trace.jsonl"
     checkpoints = str(tmp_path / "checkpoints.sqlite")
     email = read_email(EMAIL)
-    tool_context = build_tool_context(email=email, mode="confirm")
+    tool_context = build_tool_context(email=email)
 
     async def start() -> RunResult:
         async with (
@@ -256,64 +255,35 @@ def test_resume_after_restart(tmp_path, sent_dir) -> None:
     assert (sent_dir / result.sent).is_file()
 
 
-def test_tool_schemas_per_mode(tmp_path) -> None:
-    confirm = tmp_path / "confirm.jsonl"
-    run([call("finish", NO_REPLY)], confirm)
-    assert tool_names(confirm) == [
+def test_tool_schemas(tmp_path) -> None:
+    trace = tmp_path / "trace.jsonl"
+    run([call("finish", NO_REPLY)], trace)
+    assert tool_names(trace) == [
         "lookup_order",
         "load_skill",
+        "save_draft",
         "search_knowledge",
         "inspect_photo",
         "send_reply",
         "finish",
     ]
 
-    auto = tmp_path / "auto.jsonl"
-    run([call("finish", NO_REPLY)], auto, mode="auto")
-    assert tool_names(auto) == [
-        "lookup_order",
-        "load_skill",
-        "save_draft",
-        "search_knowledge",
-        "inspect_photo",
-        "finish",
-    ]
-
-    order_id = read_trace(auto)[0]["payload"]["tools"][0]["function"]["parameters"]
+    order_id = read_trace(trace)[0]["payload"]["tools"][0]["function"]["parameters"]
     assert order_id["properties"]["order_id"]["pattern"] == r"^\d{4}$"
 
 
-def test_auto_mode_saves_draft_and_ends(tmp_path, drafts_dir) -> None:
+def test_save_draft_saves_and_ends_without_review(tmp_path, drafts_dir) -> None:
     trace = tmp_path / "trace.jsonl"
+    user = FakeUser(SEND)
     responses = [call("lookup_order", LOOKUP), call("save_draft", REPLY)]
-    result = run(responses, trace, mode="auto")
+    result = run(responses, trace, user=user)
 
     assert result.status == "finished"
     assert result.outcome == "reply"
     assert result.reply == REPLY["text"]
     assert (drafts_dir / result.draft).is_file()
     assert read_trace(trace)[2]["payload"]["tool_calls"][0]["via"] == "mcp"
-
-
-def test_auto_mode_rejects_send_reply_and_agent_changes_plan(tmp_path) -> None:
-    trace = tmp_path / "trace.jsonl"
-    user = FakeUser(SEND)
-    responses = [call("send_reply", REPLY), call("save_draft", REPLY)]
-    result = run(responses, trace, mode="auto", user=user)
-
-    first = read_trace(trace)[1]["payload"]["tool_calls"][0]["result"]
-    assert first["code"] == "not_allowed"
     assert not user.shown
-    assert result.draft
-
-
-def test_confirm_mode_rejects_save_draft(tmp_path, drafts_dir) -> None:
-    trace = tmp_path / "trace.jsonl"
-    run([call("save_draft", REPLY), call("finish", NO_REPLY)], trace)
-
-    rejected = read_trace(trace)[1]["payload"]["tool_calls"][0]["result"]
-    assert rejected["code"] == "not_allowed"
-    assert not drafts_dir.exists()
 
 
 def test_finish_with_reply_is_rejected(tmp_path) -> None:
@@ -366,7 +336,7 @@ def test_step_limit(tmp_path) -> None:
 
 def test_run_is_saved_in_sqlite_checkpoint(tmp_path) -> None:
     email = read_email(EMAIL)
-    tool_context = build_tool_context(email=email, mode="auto")
+    tool_context = build_tool_context(email=email)
     config = {"configurable": {"thread_id": "t1"}}
 
     async def main() -> dict:
@@ -415,7 +385,7 @@ def test_search_again_then_answer_follows_the_evidence(tmp_path, monkeypatch) ->
             call("finish", NO_REPLY),
         ]
     )
-    result = run([], trace, mode="auto", client=client)
+    result = run([], trace, client=client)
 
     assert result.status == "finished"
     assert searched == ["Can I swap my mug?", "exchange an item"]
@@ -504,7 +474,7 @@ def test_invalid_evidence_verdict_is_asked_again(tmp_path, monkeypatch) -> None:
         text('{"verdict": "complete"}'),
         call("finish", NO_REPLY),
     ]
-    run(responses, trace, mode="auto")
+    run(responses, trace)
     retrieval = next(r for r in read_trace(trace) if r["event"] == "retrieval")
     assert retrieval["payload"]["verdict"] == "complete"
 
@@ -517,7 +487,7 @@ def test_escalation_may_cite_only_retrieved_sources(tmp_path) -> None:
         "citations": ["damage_claims.md#small-chips-and-flaws"],
     }
     result = run(
-        [call("finish", escalate), call("finish", NO_REPLY)], trace, mode="auto"
+        [call("finish", escalate), call("finish", NO_REPLY)], trace
     )
 
     first = read_trace(trace)[1]["payload"]["tool_calls"][0]["result"]
@@ -532,7 +502,7 @@ def test_no_reply_is_refused_after_the_sender_order_was_found(tmp_path) -> None:
         call("finish", NO_REPLY),
         call("save_draft", {"outcome": "needs_info", "text": "Please send a photo."}),
     ]
-    result = run(responses, trace, mode="auto")
+    result = run(responses, trace)
 
     refused = read_trace(trace)[2]["payload"]["tool_calls"][0]["result"]
     assert refused["code"] == "not_allowed"
@@ -549,7 +519,7 @@ def test_no_reply_is_refused_when_the_order_was_found_in_the_same_step(
         both,
         call("save_draft", {"outcome": "needs_info", "text": "Please send a photo."}),
     ]
-    result = run(responses, trace, mode="auto")
+    result = run(responses, trace)
 
     refused = read_trace(trace)[1]["payload"]["tool_calls"][1]["result"]
     assert refused["code"] == "not_allowed"

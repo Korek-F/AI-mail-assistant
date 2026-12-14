@@ -1,0 +1,1 @@
+When the reply is ready, propose it with send_reply; the shop owner then sends or rejects it, or asks for changes. If the result has owner_feedback, write a new proposal with send_reply. If the reply only asks the customer for something (needs_info), save it with save_draft instead; this ends the run. Call finish for no_reply or escalate.

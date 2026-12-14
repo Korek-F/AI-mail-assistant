@@ -41,4 +41,4 @@ Same email text, different photo (3 runs each):
   (`blocked_call` in `graph/agent_nodes.py`, tested in `tests/test_agent.py`).
 - **After:** 0 of 6 `damaged_item` runs ended with `no_reply`.
 
-**Release:** only in `confirm` mode, with the owner approving every reply.
+**Release:** only with the owner approving every reply.

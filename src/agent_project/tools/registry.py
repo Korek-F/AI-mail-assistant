@@ -3,7 +3,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from agent_project.tools.base import Mode, ToolContext, error
+from agent_project.tools.base import ToolContext, error
 from agent_project.tools.drafts import SAVE_DRAFT
 from agent_project.tools.finish import FINISH
 from agent_project.tools.knowledge import SEARCH_KNOWLEDGE
@@ -22,29 +22,10 @@ TOOLS = {
     "finish": FINISH,
 }
 
-MODE_TOOLS: dict[Mode, set[str]] = {
-    "auto": {
-        "lookup_order",
-        "load_skill",
-        "search_knowledge",
-        "inspect_photo",
-        "save_draft",
-        "finish",
-    },
-    "confirm": {
-        "lookup_order",
-        "load_skill",
-        "search_knowledge",
-        "inspect_photo",
-        "send_reply",
-        "finish",
-    },
-}
-
 END_TOOLS = {"save_draft", "send_reply", "finish"}
 
 
-def tool_schemas(mode: Mode) -> list[dict[str, Any]]:
+def tool_schemas() -> list[dict[str, Any]]:
     return [
         {
             "type": "function",
@@ -55,7 +36,6 @@ def tool_schemas(mode: Mode) -> list[dict[str, Any]]:
             },
         }
         for name, tool in TOOLS.items()
-        if name in MODE_TOOLS[mode]
     ]
 
 
@@ -64,12 +44,7 @@ def validate_call(
 ) -> tuple[BaseModel | None, dict[str, Any] | None]:
     tool = TOOLS.get(name)
     if tool is None:
-        allowed = [n for n in TOOLS if n in MODE_TOOLS[ctx.mode]]
-        return None, error("unknown_tool", f"Unknown tool {name!r}. Use: {allowed}.")
-    if name not in MODE_TOOLS[ctx.mode]:
-        return None, error(
-            "not_allowed", f"Tool {name} is not allowed in {ctx.mode} mode."
-        )
+        return None, error("unknown_tool", f"Unknown tool {name!r}. Use: {list(TOOLS)}.")
     try:
         raw = json.loads(arguments or "{}")
     except json.JSONDecodeError:

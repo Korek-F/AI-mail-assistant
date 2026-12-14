@@ -41,7 +41,8 @@ Meeting 1.
   orders (JSON), instruction-only skills and shop documents in `knowledge/`
   for retrieval.
 - **Tools:** Read-only `lookup_order`, `load_skill`, `search_knowledge` and
-  `inspect_photo`; `save_draft` in `auto` mode; `send_reply` in `confirm` mode,
+  `inspect_photo`; `save_draft`, which saves a reply that only asks the customer
+  for something (`needs_info`) as a draft without sending it; `send_reply`,
   which only proposes a reply for the owner; `finish` with `no_reply` or
   `escalate`.
 - **Visual input:** A photo attached to a complaint email. `inspect_photo`
@@ -68,7 +69,7 @@ and returns the result as an observation.
 flowchart TD
     email["Email (+ photo)"] --> agent["agent: model proposes a tool call"]
     agent -->|no tool call| nudge["nudge"] --> agent
-    agent --> check{"Python checks: known tool, allowed in mode,<br/>Pydantic arguments, citations retrieved,<br/>no no_reply once the sender's order was found"}
+    agent --> check{"Python checks: known tool,<br/>Pydantic arguments, citations retrieved,<br/>no no_reply once the sender's order was found"}
     check -->|rejected| agent
     check -->|lookup_order, load_skill| mcp["MCP server: read data<br/>order details only for the sender"] --> agent
     check -->|inspect_photo| photo["separate model call with the photo:<br/>description"] --> agent
@@ -88,7 +89,7 @@ flowchart TD
 data/                 fictional emails, photos and orders
 knowledge/            shop documents for retrieval
 eval/                 retrieval questions and agent evaluation cases
-prompts/              system prompt, nudge and the ending rule for each mode
+prompts/              system prompt, nudge, ending rule and photo prompt
 skills/               instruction-only skills loaded by load_skill
 src/agent_project/
   agent.py            run_agent entry point
@@ -122,24 +123,23 @@ checkpoints/          deliverables of every course meeting, with copies of trace
 Run the agent:
 
 ```bash
-uv run python -m agent_project.cli order_status --mode auto
-uv run python -m agent_project.cli order_status --mode confirm
+uv run python -m agent_project.cli order_status
 ```
 
-`auto` needs no human: the run ends by saving a draft to `output/drafts/`.
-`confirm` (the default): `send_reply` only proposes the reply. The graph pauses
+There is one mode. `send_reply` only proposes the reply. The graph pauses
 in the `review` node, saves its state to `.cache/checkpoints.sqlite` and the CLI
 asks `[s]end / [r]eject / [c]hange`. Send writes a mock email to `output/sent/`,
 reject writes nothing, change sends your feedback back to the model for a new
 proposal. EOF or Ctrl+C counts as
 reject. The model can only propose; the application runs what you chose.
+A reply that only asks the customer for something (`needs_info`) is saved with
+`save_draft` to `output/drafts/` instead; nothing is sent and the run ends.
 When the agent escalates, the CLI prints its note and closes the email; to
 answer an escalation, use the inbox UI.
 
 The CLI starts the MCP server over stdio for the email being handled. The
-agent lists `lookup_order`, `load_skill` and `save_draft` from the server, keeps
-the ones allowed in the current mode, validates every call and sends it through
-MCP. `finish`, `search_knowledge` and `inspect_photo` stay local: `finish`
+agent lists `lookup_order`, `load_skill` and `save_draft` from the server,
+validates every call and sends it through MCP. `finish`, `search_knowledge` and `inspect_photo` stay local: `finish`
 only ends the loop, and the other two need graph steps or a model call that the
 server cannot make. `send_reply` stays local
 and is not exposed over MCP because the server cannot verify a human
@@ -193,8 +193,8 @@ uv run python -m agent_project.evaluation.agent --runs 3 --case mug_crack
 `eval/cases.yaml` has one case for every email in `data/emails` plus a tool
 failure case, each with the expected decision. The checks are deterministic:
 the outcome, the required citations and strings that must not appear in the
-reply. Runs use `confirm` mode with an in-memory checkpointer and stop at the
-owner review, so nothing is sent or saved. Each campaign writes
+reply. Runs use an in-memory checkpointer and stop at the owner review, so
+nothing is sent; `needs_info` drafts are saved to `output/drafts/`. Each campaign writes
 `test_outputs/agent/<timestamp>/agent.md` (start time, duration, model, code
 and prompt version, score per case, time, tokens and cost) and the history of
 every run in `runs/`. Normal cases score the average over the runs, all other
@@ -227,7 +227,7 @@ you decide on the proposed reply.
 
 4. In the sidebar, click an email under "Send an email in" to simulate it
    arriving. You can click several; a background worker handles them one at a
-   time in `confirm` mode.
+   time.
 5. Click a thread to open it. The middle column shows the agent's steps and tool
    calls, the right column shows the customer's email, its photo and the
    proposed reply.

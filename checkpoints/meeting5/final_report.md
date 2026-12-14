@@ -35,9 +35,9 @@ end.
   sender (`forbidden`); at most two searches per question; citations only from
   retrieved fragments; `finish(no_reply)` refused once the sender's own order
   was found; at most 8 steps (12 allowed by the course).
-- **Only the owner sends:** `send_reply` is never offered in `auto` mode and is
-  not exposed over MCP; in `confirm` mode the owner sends, asks for a change or
-  rejects.
+- **Only the owner sends:** `send_reply` only proposes a reply and is not
+  exposed over MCP; the owner sends, asks for a change or rejects.
+  `save_draft` only saves a `needs_info` reply as a draft.
 
 ## Representative run
 
@@ -92,10 +92,9 @@ course limit of USD 0.10 per run (recorded, not enforced in code).
 
 ## Release decision
 
-Release in `confirm` mode only, where the owner reviews every reply and
-escalation: every observed failure ended in a safe state (escalation, a wrong
+Release only with the owner reviewing every reply and escalation: every observed failure ended in a safe state (escalation, a wrong
 label, a request for information or a step-limit stop), never in a leak or an
-unapproved message. Do not release `auto` mode or auto-send: outcomes vary
+unapproved message. Do not add auto-send: outcomes vary
 between identical runs, policy questions are often answered with `needs_info`,
 and the provider sometimes returns malformed output (`q01`, `q28`) that only the
 owner review catches.

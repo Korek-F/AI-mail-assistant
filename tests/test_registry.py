@@ -2,39 +2,23 @@ import json
 
 from agent_project.tools import ToolContext, execute_tool, tool_schemas
 
-AUTO = ToolContext(
-    sender="anna.weber@example.com",
-    subject="Where is my order?",
-    name="order_status",
-    mode="auto",
-)
-CONFIRM = ToolContext(
-    sender=AUTO.sender, subject=AUTO.subject, name=AUTO.name, mode="confirm"
+CTX = ToolContext(
+    sender="anna.weber@example.com", subject="Where is my order?", name="order_status"
 )
 
 
-def run(name: str, arguments: dict | str, ctx: ToolContext = CONFIRM) -> dict:
+def run(name: str, arguments: dict | str, ctx: ToolContext = CTX) -> dict:
     raw = arguments if isinstance(arguments, str) else json.dumps(arguments)
     return execute_tool(name, raw, ctx)
 
 
-def test_tool_schemas_per_mode() -> None:
-    def names(mode):
-        return [s["function"]["name"] for s in tool_schemas(mode)]
-
-    assert names("auto") == [
+def test_tool_schemas() -> None:
+    assert [s["function"]["name"] for s in tool_schemas()] == [
         "lookup_order",
         "load_skill",
         "search_knowledge",
         "inspect_photo",
         "save_draft",
-        "finish",
-    ]
-    assert names("confirm") == [
-        "lookup_order",
-        "load_skill",
-        "search_knowledge",
-        "inspect_photo",
         "send_reply",
         "finish",
     ]
@@ -60,12 +44,7 @@ def test_execute_rejects_extra_arguments() -> None:
 
 def test_model_cannot_claim_confirmation() -> None:
     arguments = {"outcome": "reply", "text": "Hi", "confirmed": True}
-    assert run("save_draft", arguments, AUTO)["code"] == "invalid_args"
-
-
-def test_save_draft_not_allowed_in_confirm_mode() -> None:
-    result = run("save_draft", {"outcome": "reply", "text": "Hi"})
-    assert result["code"] == "not_allowed"
+    assert run("save_draft", arguments)["code"] == "invalid_args"
 
 
 def test_execute_valid_lookup() -> None:
@@ -76,12 +55,7 @@ def test_execute_valid_lookup() -> None:
 
 def test_finish_only_for_no_reply() -> None:
     assert run("finish", {"outcome": "reply", "note": "x"})["code"] == "invalid_args"
-    assert run("finish", {"outcome": "no_reply", "note": "spam"}, AUTO)["ok"]
-
-
-def test_send_reply_not_allowed_in_auto_mode() -> None:
-    result = run("send_reply", {"outcome": "reply", "text": "Hi"}, AUTO)
-    assert result["code"] == "not_allowed"
+    assert run("finish", {"outcome": "no_reply", "note": "spam"})["ok"]
 
 
 def test_send_reply_rejects_claimed_confirmation() -> None:

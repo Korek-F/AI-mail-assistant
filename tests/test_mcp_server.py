@@ -12,7 +12,6 @@ CTX = ToolContext(
     sender="anna.weber@example.com",
     subject="Where is my order?",
     name="order_status",
-    mode="auto",
 )
 
 
@@ -79,12 +78,3 @@ def test_save_draft_over_mcp(tmp_path, monkeypatch) -> None:
     assert result["ok"]
     assert (tmp_path / result["draft"]).is_file()
 
-
-def test_save_draft_not_allowed_in_confirm_mode(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr("agent_project.tools.drafts.DRAFTS_DIR", tmp_path)
-    confirm = ToolContext(
-        sender=CTX.sender, subject=CTX.subject, name=CTX.name, mode="confirm"
-    )
-    result = call("save_draft", {"outcome": "reply", "text": "Hi"}, confirm)
-    assert result["code"] == "not_allowed"
-    assert not list(tmp_path.iterdir())

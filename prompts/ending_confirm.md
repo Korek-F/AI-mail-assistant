@@ -1,1 +1,0 @@
-When the reply is ready, propose it with send_reply; the shop owner then sends or rejects it, or asks for changes. If the result has owner_feedback, write a new proposal with send_reply. Call finish for no_reply or escalate.

@@ -109,7 +109,7 @@ async def execute_tool_calls(state: AgentState, runtime: Runtime[RunDependencies
             question = result["question"]
             state["retrieval"] = Retrieval(tool_call_id=call.id, question=question, query=question)
         elif result["ok"] and (
-            call.name == "send_reply" or (result.get("outcome") == "escalate" and deps.tool_context.mode == "confirm")
+            call.name == "send_reply" or result.get("outcome") == "escalate"
         ):
             state["proposal"] = Proposal(tool_call_id=call.id, **result)
         else:

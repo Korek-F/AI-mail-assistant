@@ -6,7 +6,7 @@ reuses the same functions.
 | Required | Where |
 | --- | --- |
 | Read-only tools | `lookup_order`, `load_skill` (`src/agent_project/tools/`) |
-| Reversible write | `save_draft` (`tools/drafts.py`) |
+| Reversible write | `save_draft` (`tools/drafts.py`): saves a `needs_info` reply as a draft, nothing is sent |
 | Sensitive action | `send_reply`: sent only after the owner chooses send (`tools/replies.py`) |
 | Checks: allowed, valid, confirmed | `tools/registry.py` (`execute_tool`) |
 | MCP server | `src/agent_project/mcp/server.py` |

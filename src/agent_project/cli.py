@@ -12,7 +12,6 @@ from agent_project.llm import OpenRouterClient
 from agent_project.mail import Email, read_email
 from agent_project.mcp.client import stdio_server
 from agent_project.paths import CHECKPOINTS_PATH, EMAILS_DIR, ROOT, TRACES_DIR
-from agent_project.tools.base import Mode
 
 CHOICES = {"s": "send", "r": "reject", "c": "revise"}
 
@@ -33,8 +32,8 @@ def ask_owner(run_result: RunResult) -> dict[str, str]:
             return {"action": "reject"}
 
 
-async def run(email: Email, trace_path: Path, max_steps: int, mode: Mode) -> RunResult:
-    tool_context = build_tool_context(email=email, mode=mode)
+async def run(email: Email, trace_path: Path, max_steps: int) -> RunResult:
+    tool_context = build_tool_context(email=email)
     CHECKPOINTS_PATH.parent.mkdir(parents=True, exist_ok=True)
     async with (
         AsyncSqliteSaver.from_conn_string(str(CHECKPOINTS_PATH)) as checkpointer,
@@ -63,7 +62,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Draft a reply to one email.")
     parser.add_argument("email", help="Email name in data/emails, e.g. order_status")
     parser.add_argument("--max-steps", type=int, default=MAX_STEPS)
-    parser.add_argument("--mode", choices=["auto", "confirm"], default="confirm")
     args = parser.parse_args()
     if not 1 <= args.max_steps <= 12:
         raise SystemExit("--max-steps must be between 1 and 12.")
@@ -74,7 +72,7 @@ def main() -> None:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     trace_path = TRACES_DIR / f"{stamp}_{path.stem}.jsonl"
     result = asyncio.run(
-        run(read_email(path), trace_path, max_steps=args.max_steps, mode=args.mode)
+        run(read_email(path), trace_path, max_steps=args.max_steps)
     )
     print(f"\n{result.status}: {result.error or result.outcome} ({result.choice})")
     print(f"Trace: {write_markdown_trace(trace_path).relative_to(ROOT)}")

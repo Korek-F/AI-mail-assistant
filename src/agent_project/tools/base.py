@@ -1,10 +1,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel
-
-Mode = Literal["auto", "confirm"]
 
 
 def error(code: str, message: str) -> dict[str, Any]:
@@ -16,7 +14,6 @@ class ToolContext:
     sender: str
     subject: str
     name: str
-    mode: Mode = "auto"
 
 
 @dataclass(frozen=True)
