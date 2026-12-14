@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from typing import Any
 
 from langgraph.runtime import Runtime
@@ -13,28 +14,26 @@ from agent_project.tools.base import error
 from agent_project.tools.photo import inspect_photo
 
 
+STEP_FIELDS = ("model", "provider", "retried_after", "latency_ms", "text")
+USAGE_FIELDS = ("prompt_tokens", "completion_tokens", "cost")
+
+
 def write_step_trace(
-    run_dependencies: RunDependencies,
+    trace_path: Path,
     step: int,
     model_response: dict[str, Any],
-    tool_records: list[dict[str, Any]],
-    nudge: str | None,
+    tool_calls: list[dict[str, Any]],
+    nudge: str | None = None,
 ) -> None:
     usage = model_response.get("usage") or {}
     append_trace(
-        run_dependencies.trace_path,
+        trace_path,
         "step",
         {
             "step": step,
-            "model": model_response.get("model"),
-            "provider": model_response.get("provider"),
-            "retried_after": model_response.get("retried_after"),
-            "prompt_tokens": usage.get("prompt_tokens"),
-            "completion_tokens": usage.get("completion_tokens"),
-            "cost": usage.get("cost"),
-            "latency_ms": model_response.get("latency_ms"),
-            "text": model_response.get("text"),
-            "tool_calls": tool_records,
+            **{key: model_response.get(key) for key in STEP_FIELDS},
+            **{key: usage.get(key) for key in USAGE_FIELDS},
+            "tool_calls": tool_calls,
             "error": "no tool call" if nudge else None,
             "nudge": nudge,
         },
@@ -58,10 +57,10 @@ def call_model(state: AgentState, runtime: Runtime[RunDependencies]) -> dict[str
             {"role": "user", "content": run_dependencies.nudge},
         ]
         write_step_trace(
-            run_dependencies=run_dependencies,
-            step=step,
-            model_response=model_response,
-            tool_records=[],
+            run_dependencies.trace_path,
+            step,
+            model_response,
+            tool_calls=[],
             nudge=run_dependencies.nudge,
         )
     return {
@@ -187,10 +186,6 @@ async def execute_tool_calls(
             assistant["tool_calls"] = assistant["tool_calls"][: index + 1]
             break
     write_step_trace(
-        run_dependencies=run_dependencies,
-        step=state["step"],
-        model_response=model_response,
-        tool_records=tool_records,
-        nudge=None,
+        run_dependencies.trace_path, state["step"], model_response, tool_records
     )
     return {"messages": messages, **update}
