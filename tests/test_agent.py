@@ -423,7 +423,7 @@ def test_search_again_then_answer_follows_the_evidence(tmp_path, monkeypatch) ->
     assert [r["verdict"] for r in retrievals] == ["retry", "complete"]
     tool_result = json.loads(client.seen[-1][-1]["content"])
     assert tool_result["verdict"] == "complete"
-    assert [a["verdict"] for a in tool_result["attempts"]] == ["retry", "complete"]
+    assert tool_result["queries"] == ["Can I swap my mug?", "exchange an item"]
     assert tool_result["results"][0]["source"] == "returns.md#exchanges"
 
 
@@ -535,6 +535,23 @@ def test_no_reply_is_refused_after_the_sender_order_was_found(tmp_path) -> None:
     result = run(responses, trace, mode="auto")
 
     refused = read_trace(trace)[2]["payload"]["tool_calls"][0]["result"]
+    assert refused["code"] == "not_allowed"
+    assert result.outcome == "needs_info"
+
+
+def test_no_reply_is_refused_when_the_order_was_found_in_the_same_step(
+    tmp_path,
+) -> None:
+    trace = tmp_path / "trace.jsonl"
+    both = call("lookup_order", LOOKUP)
+    both["tool_calls"] += call("finish", NO_REPLY)["tool_calls"]
+    responses = [
+        both,
+        call("save_draft", {"outcome": "needs_info", "text": "Please send a photo."}),
+    ]
+    result = run(responses, trace, mode="auto")
+
+    refused = read_trace(trace)[1]["payload"]["tool_calls"][1]["result"]
     assert refused["code"] == "not_allowed"
     assert result.outcome == "needs_info"
 

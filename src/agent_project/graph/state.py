@@ -3,22 +3,44 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 from mcp import Client
+from pydantic import BaseModel
 
+from agent_project.graph.messages import ModelReply
 from agent_project.llm import ModelClient
 from agent_project.tools import ToolContext
+
+
+class Retrieval(BaseModel):
+    """A knowledge search in progress, carried from tools to retrieve and assess."""
+
+    tool_call_id: str
+    question: str
+    query: str
+    queries: list[str] = []
+    results: list[dict[str, Any]] = []
+
+
+class Proposal(BaseModel):
+    """A reply or escalation waiting for the shop owner."""
+
+    tool_call_id: str
+    outcome: str
+    reply: str = ""
+    note: str = ""
+    citations: list[str] = []
 
 
 class AgentState(TypedDict):
     messages: list[dict[str, Any]]
     step: int
     cost: float
-    response: dict[str, Any] | None
+    response: ModelReply | None
     finished: dict[str, Any] | None
-    proposal: dict[str, Any] | None
-    retrieval: dict[str, Any] | None
+    proposal: Proposal | None
+    retrieval: Retrieval | None
     retrieved_sources: list[str]
-    citations: list[str]
     owner_feedback: list[str]
+    order_found: bool
 
 
 @dataclass(frozen=True)

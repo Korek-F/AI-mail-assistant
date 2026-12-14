@@ -13,6 +13,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from agent_project.agent import build_tool_context, run_agent
 from agent_project.graph import build_agent_graph
+from agent_project.graph.state import Proposal
 from agent_project.history.entries import build_history, fragment_texts, read_trace
 from agent_project.history.trace_report import write_markdown_trace
 from agent_project.llm import OpenRouterClient
@@ -119,8 +120,8 @@ def get_thread_status(graph, thread_id: str) -> str:
         return finished["outcome"]
     if "review" not in snapshot.next:
         return "stopped"
-    proposal = snapshot.values.get("proposal") or {}
-    return "escalated" if proposal.get("outcome") == "escalate" else "waiting"
+    proposal = snapshot.values.get("proposal")
+    return "escalated" if proposal and proposal.outcome == "escalate" else "waiting"
 
 
 def format_thread_label(thread_id: str, status: str) -> str:
@@ -158,10 +159,10 @@ def render_customer_email(messages: list[dict[str, Any]]) -> None:
     st.text(content.split("<email>\n", 1)[1].rsplit("\n</email>", 1)[0])
 
 
-def render_escalation(thread_id: str, proposal: dict[str, Any]) -> None:
-    key = f"{thread_id}_{proposal['tool_call_id']}"
+def render_escalation(thread_id: str, proposal: Proposal) -> None:
+    key = f"{thread_id}_{proposal.tool_call_id}"
     st.subheader("Your decision is needed")
-    st.caption(proposal.get("note", ""))
+    st.caption(proposal.note)
     decision = st.text_area(
         "Your decision (the agent drafts the reply from it)",
         key=f"decision_{key}",
@@ -182,13 +183,13 @@ def render_escalation(thread_id: str, proposal: dict[str, Any]) -> None:
         )
 
 
-def render_proposal(thread_id: str, proposal: dict[str, Any]) -> None:
-    key = f"{thread_id}_{proposal['tool_call_id']}"
+def render_proposal(thread_id: str, proposal: Proposal) -> None:
+    key = f"{thread_id}_{proposal.tool_call_id}"
     st.subheader("Proposed reply")
-    st.caption(f"Outcome: {proposal['outcome']}")
+    st.caption(f"Outcome: {proposal.outcome}")
     reply = st.text_area(
         "Reply (you can edit it)",
-        value=proposal["reply"],
+        value=proposal.reply,
         key=f"reply_{key}",
         height=220,
     )
@@ -278,10 +279,12 @@ def render_inbox(graph) -> None:
         if attachment:
             st.image(str(attachment))
         render_reply_panel(thread_id=selected, state_values=state_values, status=status)
-        if state_values.get("citations"):
+        proposal, finished = state_values.get("proposal"), state_values.get("finished")
+        citations = proposal.citations if proposal else (finished or {}).get("citations")
+        if citations:
             st.subheader("Sources used")
             texts = fragment_texts(messages=messages)
-            for source in state_values["citations"]:
+            for source in citations:
                 st.markdown(f"`{source}`")
                 st.text(texts.get(source, "Text not found in this thread."))
 

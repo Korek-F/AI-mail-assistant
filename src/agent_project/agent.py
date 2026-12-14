@@ -72,7 +72,7 @@ RESULT_FIELDS = ("outcome", "reply", "note", "draft", "sent", "choice", "citatio
 
 def to_run_result(state: dict[str, Any]) -> RunResult:
     if state.get("__interrupt__"):
-        status, source = "waiting", state["proposal"]
+        status, source = "waiting", state["proposal"].model_dump()
     elif state["finished"]:
         status, source = "finished", state["finished"]
     else:
@@ -132,8 +132,8 @@ async def run_agent(
             "proposal": None,
             "retrieval": None,
             "retrieved_sources": [],
-            "citations": [],
             "owner_feedback": [],
+            "order_found": False,
         }
 
     config = {"recursion_limit": 2 * max_steps + 5}

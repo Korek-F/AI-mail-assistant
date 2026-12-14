@@ -21,8 +21,8 @@ class EvidenceVerdict(BaseModel):
 def parse_verdict(text: str | None) -> EvidenceVerdict:
     match = re.search(r"\{.*\}", text or "", re.DOTALL)
     try:
-        return EvidenceVerdict.model_validate(json.loads(match.group(0)))
-    except (AttributeError, json.JSONDecodeError, ValidationError):
+        return EvidenceVerdict.model_validate_json(match.group(0))
+    except (AttributeError, ValidationError):
         return EvidenceVerdict(verdict="missing", missing_info=INVALID_VERDICT)
 
 

@@ -1,14 +1,18 @@
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
 from agent_project.graph.agent_nodes import call_model, execute_tool_calls
+from agent_project.graph.messages import ModelReply, ToolCall, Usage
 from agent_project.graph.retrieval_nodes import assess_evidence, retrieve_knowledge
 from agent_project.graph.review_node import wait_for_owner_review
-from agent_project.graph.state import AgentState, RunDependencies
+from agent_project.graph.state import AgentState, Proposal, Retrieval, RunDependencies
+
+STATE_MODELS = [ModelReply, ToolCall, Usage, Retrieval, Proposal]
 
 
 def route_after_model(state: AgentState, runtime: Runtime[RunDependencies]) -> str:
-    if state["response"].get("tool_calls"):
+    if state["response"].tool_calls:
         return "tools"
     return route(state=state, runtime=runtime)
 
@@ -24,6 +28,9 @@ def route(state: AgentState, runtime: Runtime[RunDependencies]) -> str:
 
 
 def build_agent_graph(checkpointer=None):
+    """Build the agent graph; the checkpointer may store the Pydantic models kept in state."""
+    if checkpointer:
+        checkpointer.serde = JsonPlusSerializer(allowed_msgpack_modules=[(m.__module__, m.__name__) for m in STATE_MODELS])
     graph = StateGraph(AgentState, context_schema=RunDependencies)
     graph.add_node("agent", call_model)
     graph.add_node("tools", execute_tool_calls)
