@@ -21,7 +21,7 @@ from agent_project.agent import MAX_STEPS, RunResult, build_tool_context, run_ag
 from agent_project.graph import build_agent_graph
 from agent_project.history.trace_report import write_markdown_trace
 from agent_project.llm import OpenRouterClient
-from agent_project.mail import read_email
+from agent_project.mail import Email, read_email
 from agent_project.mcp.server import build_server
 from agent_project.paths import (
     EMAILS_DIR,
@@ -114,13 +114,14 @@ def blocked_calls(trace_path: Path) -> list[str]:
     return codes
 
 
-async def run_case(case: dict[str, Any], trace_path: Path) -> dict[str, Any]:
-    email = read_email(EMAILS_DIR / f"{case['email']}.txt")
+async def run_email(
+    email: Email, trace_path: Path, orders_missing: bool = False
+) -> dict[str, Any]:
     model_client = UsageCounter(OpenRouterClient())
     missing_orders = trace_path.parent / "missing_orders.json"
     orders = (
         patch("agent_project.tools.orders.ORDERS_PATH", missing_orders)
-        if case.get("orders_missing")
+        if orders_missing
         else nullcontext()
     )
     started = time.perf_counter()
@@ -139,7 +140,6 @@ async def run_case(case: dict[str, Any], trace_path: Path) -> dict[str, Any]:
             )
     return {
         "result": result,
-        "problems": check_result(case=case, result=result),
         "seconds": time.perf_counter() - started,
         "tokens": model_client.tokens,
         "cost": result.cost,
@@ -147,6 +147,15 @@ async def run_case(case: dict[str, Any], trace_path: Path) -> dict[str, Any]:
         "model": model_client.model,
         "history": write_markdown_trace(trace_path=trace_path),
     }
+
+
+async def run_case(case: dict[str, Any], trace_path: Path) -> dict[str, Any]:
+    run = await run_email(
+        email=read_email(EMAILS_DIR / f"{case['email']}.txt"),
+        trace_path=trace_path,
+        orders_missing=bool(case.get("orders_missing")),
+    )
+    return {**run, "problems": check_result(case=case, result=run["result"])}
 
 
 def format_outcome(run: dict[str, Any]) -> str:

@@ -1,0 +1,12 @@
+From: anna.weber@example.com
+To: hello@clayandkiln.example
+Subject: Where is my order 1042?
+Date: 2026-10-10 09:12
+
+Hi,
+
+I ordered a blue bowl and a spoon rest last week (order 1042). Has it been
+shipped yet? I would like to know when it will arrive.
+
+Thanks,
+Anna

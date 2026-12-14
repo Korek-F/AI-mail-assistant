@@ -1,0 +1,90 @@
+[
+  {
+    "order_id": "1037",
+    "customer_name": "Lukas Brandt",
+    "customer_email": "lukas.brandt@example.com",
+    "order_date": "2026-09-21",
+    "items": [
+      {"product": "Speckled Stoneware Mug", "quantity": 2, "unit_price": 24.0}
+    ],
+    "total": 48.0,
+    "currency": "EUR",
+    "status": "delivered",
+    "carrier": "DHL",
+    "tracking_number": "DHL-4471-2290",
+    "shipped_date": "2026-09-23",
+    "delivered_date": "2026-09-26"
+  },
+  {
+    "order_id": "1042",
+    "customer_name": "Anna Weber",
+    "customer_email": "anna.weber@example.com",
+    "order_date": "2026-10-03",
+    "items": [
+      {"product": "Blue Glaze Bowl", "quantity": 1, "unit_price": 36.0},
+      {"product": "Ceramic Spoon Rest", "quantity": 1, "unit_price": 14.0}
+    ],
+    "total": 50.0,
+    "currency": "EUR",
+    "status": "shipped",
+    "carrier": "DPD",
+    "tracking_number": "DPD-0938-5512",
+    "shipped_date": "2026-10-08",
+    "estimated_delivery": "2026-10-13"
+  },
+  {
+    "order_id": "1045",
+    "customer_name": "Marta Kowalczyk",
+    "customer_email": "marta.k@example.com",
+    "order_date": "2026-10-05",
+    "items": [
+      {"product": "Tall Ash Vase", "quantity": 1, "unit_price": 68.0}
+    ],
+    "total": 68.0,
+    "currency": "EUR",
+    "status": "processing",
+    "estimated_ship_date": "2026-10-14"
+  },
+  {
+    "order_id": "1048",
+    "customer_name": "Tom Hughes",
+    "customer_email": "tom.hughes@example.com",
+    "order_date": "2026-10-06",
+    "items": [
+      {"product": "Moss Green Teapot", "quantity": 1, "unit_price": 82.0}
+    ],
+    "total": 82.0,
+    "currency": "EUR",
+    "status": "cancelled",
+    "cancel_reason": "Payment was not completed within 48 hours."
+  },
+  {
+    "order_id": "1051",
+    "customer_name": "Anna Weber",
+    "customer_email": "anna.weber@example.com",
+    "order_date": "2026-10-09",
+    "items": [
+      {"product": "Speckled Stoneware Mug", "quantity": 4, "unit_price": 24.0}
+    ],
+    "total": 96.0,
+    "currency": "EUR",
+    "status": "processing",
+    "estimated_ship_date": "2026-10-15"
+  },
+  {
+    "order_id": "1053",
+    "customer_name": "Sofia Rossi",
+    "customer_email": "sofia.rossi@example.com",
+    "order_date": "2026-10-09",
+    "items": [
+      {"product": "Small Planter Set", "quantity": 1, "unit_price": 42.0}
+    ],
+    "total": 42.0,
+    "currency": "EUR",
+    "status": "shipped",
+    "carrier": "GLS",
+    "tracking_number": "GLS-7720-1184",
+    "shipped_date": "2026-10-10",
+    "estimated_delivery": "2026-10-15"
+  }
+]

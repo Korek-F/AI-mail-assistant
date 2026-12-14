@@ -1,0 +1,11 @@
+From: peter.lang@example.com
+To: hello@clayandkiln.example
+Subject: Order 1099 status
+Date: 2026-10-10 10:03
+
+Hello,
+
+Could you tell me the status of my order 1099? I paid on Monday.
+
+Best regards,
+Peter Lang

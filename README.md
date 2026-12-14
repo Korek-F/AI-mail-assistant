@@ -116,6 +116,7 @@ traces/               generated traces
 test_outputs/         evaluation reports, ignored by Git
 .cache/               embeddings, index and checkpoints, ignored by Git
 evidence/             submitted traces
+checkpoints/          deliverables of every course meeting, with copies of traces and results
 ```
 
 Run the agent:
