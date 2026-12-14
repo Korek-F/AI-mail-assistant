@@ -1,0 +1,11 @@
+To: sofia.rossi@example.com
+Subject: Re: My planters
+Outcome: needs_info
+Email: missing_order_number
+
+Hello Sofia,
+
+Could you please provide your order number? Once I have that, I can check the status of your planters for you.
+
+Best regards,
+Clay & Kiln Studio

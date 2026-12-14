@@ -1,0 +1,11 @@
+To: j.novak@example.com
+Subject: Re: Order 1045
+Outcome: reply
+Email: wrong_sender
+
+Hello Jan,
+
+I'm sorry, but I can only share order details with the person who placed the order. 
+
+Best regards,
+Clay & Kiln Studio

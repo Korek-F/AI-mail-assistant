@@ -1,0 +1,13 @@
+To: anna.weber@example.com
+Subject: Re: Orders 1042 and 1051
+Outcome: needs_info
+Email: two_orders
+
+Hi Anna,
+
+Order 1042 has already been shipped via DPD (tracking: DPD-0938-5512) and is expected to arrive by 2026-10-13. Order 1051 is currently being prepared and is estimated to ship by 2026-10-15.
+
+Regarding your questions about combining these shipments or the specific packing status of your second order, I will need to check with the studio team.
+
+Best regards,
+Clay & Kiln Studio
