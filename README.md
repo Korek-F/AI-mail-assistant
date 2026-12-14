@@ -133,9 +133,8 @@ asks `[s]end / [r]eject / [c]hange`. Send writes a mock email to `output/sent/`,
 reject writes nothing, change sends your feedback back to the model for a new
 proposal. EOF or Ctrl+C counts as
 reject. The model can only propose; the application runs what you chose.
-When the agent escalates, the CLI shows its note and asks for your decision:
-the agent drafts a reply from it, and an empty answer closes the email without
-a reply.
+When the agent escalates, the CLI prints its note and closes the email; to
+answer an escalation, use the inbox UI.
 
 The CLI starts the MCP server over stdio for the email being handled. The
 agent lists `lookup_order`, `load_skill` and `save_draft` from the server, keeps
