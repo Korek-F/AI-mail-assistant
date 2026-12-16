@@ -59,7 +59,7 @@ def save_draft(
 
 
 SAVE_DRAFT = Tool(
-    "Save a reply that asks the customer for something (needs_info) as a draft for the shop owner. Nothing is sent. This ends the run.",
+    "Only save the reply as a draft, without proposing it to the shop owner. Nothing is sent. This ends the run. Use send_reply instead unless the email asks only for a draft.",
     ReplyArgs,
     lambda args, ctx: save_draft(args.outcome, args.text, ctx, args.citations),
 )

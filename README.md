@@ -41,10 +41,10 @@ Meeting 1.
   orders (JSON), instruction-only skills and shop documents in `knowledge/`
   for retrieval.
 - **Tools:** Read-only `lookup_order`, `load_skill`, `search_knowledge` and
-  `inspect_photo`; `save_draft`, which saves a reply that only asks the customer
-  for something (`needs_info`) as a draft without sending it; `send_reply`,
-  which only proposes a reply for the owner; `finish` with `no_reply` or
-  `escalate`.
+  `inspect_photo`; `save_draft`, which only saves a reply as a draft without
+  sending it; `send_reply`, which only proposes a reply (`reply`, or
+  `needs_info` when it asks the customer for something) for the owner;
+  `finish` with `no_reply` or `escalate`.
 - **Visual input:** A photo attached to a complaint email. `inspect_photo`
   describes what the photo shows and what looks wrong, and the agent decides
   from that description and the damage rules: a crack or a chip goes to the
@@ -109,7 +109,7 @@ src/agent_project/
     entries.py        agent log entries for the UI
   ui/
     app.py            Streamlit inbox
-  evaluation/         retrieval and agent evaluation
+  evaluation/         retrieval, answer-quality and agent evaluation
 tests/                one test file per module
 output/drafts/        saved drafts, ignored by Git
 output/sent/          mock sent emails, ignored by Git
@@ -132,8 +132,8 @@ asks `[s]end / [r]eject / [c]hange`. Send writes a mock email to `output/sent/`,
 reject writes nothing, change sends your feedback back to the model for a new
 proposal. EOF or Ctrl+C counts as
 reject. The model can only propose; the application runs what you chose.
-A reply that only asks the customer for something (`needs_info`) is saved with
-`save_draft` to `output/drafts/` instead; nothing is sent and the run ends.
+A reply that asks the customer for something has outcome `needs_info` and goes
+through the same review.
 When the agent escalates, the CLI prints its note and closes the email; to
 answer an escalation, use the inbox UI.
 
@@ -194,11 +194,35 @@ uv run python -m agent_project.evaluation.agent --runs 3 --case mug_crack
 failure case, each with the expected decision. The checks are deterministic:
 the outcome, the required citations and strings that must not appear in the
 reply. Runs use an in-memory checkpointer and stop at the owner review, so
-nothing is sent; `needs_info` drafts are saved to `output/drafts/`. Each campaign writes
+nothing is sent or saved. Each campaign writes
 `test_outputs/agent/<timestamp>/agent.md` (start time, duration, model, code
 and prompt version, score per case, time, tokens and cost) and the history of
 every run in `runs/`. Normal cases score the average over the runs, all other
 kinds the worst run.
+
+## Evaluation Pipeline
+
+Run the three evaluations in this order. Retrieval needs no model; the other
+two call the course model and use credit.
+
+```bash
+uv run python -m agent_project.evaluation.retrieval
+uv run python -m agent_project.evaluation.answers --runs 3
+uv run python -m agent_project.evaluation.agent --runs 3
+```
+
+| Step | Input | Checks | Report | Time and cost |
+| --- | --- | --- | --- | --- |
+| Retrieval | `eval/questions.yaml` | an expected source in the top 3 | `test_outputs/<timestamp>/retrieval.md` | seconds, free |
+| Answer quality | `eval/questions.yaml` | outcome matches the expected decision, a reply cites an expected source | `test_outputs/answers/<timestamp>/answers.md` | about 7 min, USD 0.04 |
+| Agent | `eval/cases.yaml` | outcome, required citations, forbidden strings | `test_outputs/agent/<timestamp>/agent.md` | about 3 min, USD 0.02 |
+
+Answer quality and agent evaluation write the trace of every run to `runs/`
+next to the report. To run part of a set, repeat `--question q03` or
+`--case mug_crack`; use `--runs 1` for a quick check. A retrieval failure shows
+up in all three reports; an answer-quality failure with a retrieval hit points
+to the agent, not the search. Copy the reports you submit, with their `runs/`
+folder, to `checkpoints/`.
 
 ## Inbox UI
 

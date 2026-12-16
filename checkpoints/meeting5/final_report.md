@@ -37,7 +37,7 @@ end.
   was found; at most 8 steps (12 allowed by the course).
 - **Only the owner sends:** `send_reply` only proposes a reply and is not
   exposed over MCP; the owner sends, asks for a change or rejects.
-  `save_draft` only saves a `needs_info` reply as a draft.
+  `save_draft` only saves a reply as a draft.
 
 ## Representative run
 
