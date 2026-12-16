@@ -526,10 +526,36 @@ def test_no_reply_is_refused_when_the_order_was_found_in_the_same_step(
     assert result.outcome == "needs_info"
 
 
-def test_no_reply_is_allowed_when_the_order_belongs_to_someone_else(tmp_path) -> None:
+def test_no_reply_is_refused_when_the_order_belongs_to_someone_else(tmp_path) -> None:
     trace = tmp_path / "trace.jsonl"
-    result = run(
-        [call("lookup_order", {"order_id": "1045"}), call("finish", NO_REPLY)], trace
-    )
+    responses = [
+        call("lookup_order", {"order_id": "1045"}),
+        call("finish", NO_REPLY),
+        call("send_reply", {"outcome": "reply", "text": "I cannot share details of this order."}),
+    ]
+    result = run(responses, trace)
 
-    assert result.outcome == "no_reply"
+    assert read_trace(trace)[2]["payload"]["tool_calls"][0]["result"]["code"] == "not_allowed"
+    assert result.outcome == "reply"
+
+
+def test_reply_without_citation_is_refused_after_a_complete_search(tmp_path, monkeypatch) -> None:
+    trace = tmp_path / "trace.jsonl"
+    monkeypatch.setattr(
+        "agent_project.graph.retrieval_nodes.search_knowledge",
+        lambda query: [{"source": "care_and_safety.md#dishwasher", "text": "Fragment.", "score": 0.8}],
+    )
+    responses = [
+        call("search_knowledge", {"question": "Can I put the mug in the dishwasher?"}),
+        text('{"verdict": "complete"}'),
+        call("send_reply", {"outcome": "reply", "text": "Yes."}),
+        call(
+            "send_reply",
+            {"outcome": "reply", "text": "Yes.", "citations": ["care_and_safety.md#dishwasher"]},
+        ),
+    ]
+    result = run(responses, trace)
+
+    refused = [r for r in read_trace(trace) if r["event"] == "step"][1]["payload"]["tool_calls"][0]["result"]
+    assert refused["code"] == "missing_citation"
+    assert result.citations == ["care_and_safety.md#dishwasher"]

@@ -126,7 +126,7 @@ async def run_agent(
             "retrieval": None,
             "retrieved_sources": [],
             "owner_feedback": [],
-            "order_found": False,
+            "order_asked": False,
         }
 
     config = {"recursion_limit": 2 * max_steps + 5}

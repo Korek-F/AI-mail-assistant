@@ -40,7 +40,7 @@ class AgentState(TypedDict):
     retrieval: Retrieval | None
     retrieved_sources: list[str]
     owner_feedback: list[str]
-    order_found: bool
+    order_asked: bool
 
 
 @dataclass(frozen=True)

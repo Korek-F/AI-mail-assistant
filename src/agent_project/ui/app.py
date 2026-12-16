@@ -253,9 +253,10 @@ def render_inbox(graph) -> None:
     }
     with st.sidebar:
         st.header("Threads")
+        thread_list = st.container(gap=None)
         for thread_id in thread_ids:
             label = format_thread_label(thread_id=thread_id, status=statuses[thread_id])
-            if st.button(label, key=thread_id):
+            if thread_list.button(label, key=thread_id, type="tertiary"):
                 st.session_state.selected = thread_id
 
     selected = st.session_state.get("selected")
@@ -293,11 +294,12 @@ def main() -> None:
     st.set_page_config(page_title="Mail assistant", layout="wide")
     with st.sidebar:
         st.header("Send an email in")
-        for email_path in sorted(EMAILS_DIR.glob("*.txt")):
-            if st.button(email_path.stem, key=f"in_{email_path.stem}"):
-                st.session_state.selected = get_worker().enqueue_email(
-                    email_path=email_path
-                )
+        email_names = [path.stem for path in sorted(EMAILS_DIR.glob("*.txt"))]
+        email_name = st.selectbox("Email", email_names, label_visibility="collapsed")
+        if st.button("Send in", type="primary"):
+            st.session_state.selected = get_worker().enqueue_email(
+                email_path=EMAILS_DIR / f"{email_name}.txt"
+            )
     render_inbox(graph=get_read_only_graph())
 
 

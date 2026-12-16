@@ -69,7 +69,7 @@ and returns the result as an observation.
 flowchart TD
     email["Email (+ photo)"] --> agent["agent: model proposes a tool call"]
     agent -->|no tool call| nudge["nudge"] --> agent
-    agent --> check{"Python checks: known tool,<br/>Pydantic arguments, citations retrieved,<br/>no no_reply once the sender's order was found"}
+    agent --> check{"Python checks: known tool,<br/>Pydantic arguments, citations retrieved,<br/>no no_reply once the sender asked about an order,<br/>a reply cites the documents a search found"}
     check -->|rejected| agent
     check -->|lookup_order, load_skill| mcp["MCP server: read data<br/>order details only for the sender"] --> agent
     check -->|inspect_photo| photo["separate model call with the photo:<br/>description"] --> agent
@@ -114,9 +114,9 @@ tests/                one test file per module
 output/drafts/        saved drafts, ignored by Git
 output/sent/          mock sent emails, ignored by Git
 traces/               generated traces
-test_outputs/         evaluation reports, ignored by Git
+test_outputs/         evaluation reports with the trace of every run
 .cache/               embeddings, index and checkpoints, ignored by Git
-evidence/             submitted traces
+evidence/             traces submitted before checkpoints/ existed
 checkpoints/          deliverables of every course meeting, with copies of traces and results
 ```
 
@@ -306,7 +306,7 @@ evaluation report.
 - Results vary between identical runs. Run your fixed evaluation set at least
   three times and report the worst run as well as the average.
 - A typical agent run costs well under USD 0.01. Use the mock client in tests.
-- Copy the traces you submit to `evidence/`. Check them first for keys,
+- Copy the traces you submit to `checkpoints/`. Check them first for keys,
   personal data, and absolute file paths.
 
 ## Commands

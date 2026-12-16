@@ -62,11 +62,17 @@ def blocked_call(call: ToolCall, state: AgentState, ctx: ToolContext) -> dict[st
             "The shop owner already reviewed this email. Write the reply they asked for with send_reply.",
         )
     args, _ = validate_call(call.name, call.arguments, ctx)
-    if call.name == "finish" and args and args.outcome == "no_reply" and state.get("order_found"):
+    if call.name == "finish" and args and args.outcome == "no_reply" and state.get("order_asked"):
         return error(
             "not_allowed",
-            "The sender placed an order you looked up, so do not end without a "
-            "reply. Answer, ask for what is missing with needs_info, or escalate.",
+            "The sender asked about an order, so do not end without a reply. "
+            "Answer, ask for what is missing with needs_info, or escalate.",
+        )
+    if args and getattr(args, "outcome", None) == "reply" and state.get("retrieved_sources") and not args.citations:
+        return error(
+            "missing_citation",
+            "You found shop documents for this email. Put the fragments your reply uses in citations. "
+            f"Found: {', '.join(dict.fromkeys(state['retrieved_sources']))}.",
         )
     if call.name in END_TOOLS:
         return check_reply(call.arguments, state.get("retrieved_sources", []))
@@ -81,8 +87,8 @@ async def run_tool(call: ToolCall, state: AgentState, deps: RunDependencies) -> 
         if response:
             state["step"] += 1
             state["cost"] += ModelReply.model_validate(response).cost
-    if call.name == "lookup_order" and result.get("order"):
-        state["order_found"] = True
+    if call.name == "lookup_order" and (result.get("order") or result.get("code") in ("forbidden", "not_found")):
+        state["order_asked"] = True
     return {
         "name": call.name,
         "via": "local" if call.name in LOCAL_TOOLS else "mcp",
