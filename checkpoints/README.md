@@ -11,7 +11,7 @@ copies of the traces, results and data it refers to. The originals stay in
 | 2 | Tools, MCP, owner review | [meeting2/README.md](meeting2/README.md) | `meeting2/traces/`: `not_found`, `forbidden`, send, draft and reject choices, a `no_reply` failure |
 | 3 | RAG and LangGraph | [meeting3/README.md](meeting3/README.md) | [retrieval.md](meeting3/retrieval.md) (retrieval report), [answers/answers.md](meeting3/answers/answers.md) (answer-quality report, separate), analysis of the failed question `q03`, `meeting3/answers/runs/` and `meeting3/traces/` (search again, abstain) |
 | 4 | Visual input, safety, evaluation | [meeting4/README.md](meeting4/README.md) | `meeting4/evaluation/<campaign>/agent.md` with every run in `runs/` (photo runs `mug_*`), `meeting4/traces/` |
-| 5 | Final presentation | [meeting5/final_report.md](meeting5/final_report.md) | `meeting5/evaluation/20261216-185753/agent.md`: evaluation of the final version, every run in `runs/` |
+| 5 | Final presentation | [meeting5/final_report.md](meeting5/final_report.md) | `meeting5/evaluation/20261216-210946/agent.md`: evaluation of the final version, every run in `runs/`; `meeting5/failure/`: the citation failure; `meeting5/presentation.html` |
 
 ## Required evidence
 

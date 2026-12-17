@@ -12,3 +12,4 @@ build/
 !traces/.gitkeep
 .cache/
 output/
+checkpoints/

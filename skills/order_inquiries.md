@@ -14,3 +14,6 @@ How to handle questions about order status, shipping and delivery.
 - Questions about combining shipments, changing addresses or shipping rules
   are answered from `search_knowledge`. If the shop owner must arrange or
   confirm something, finish with outcome `escalate` and say what in the note.
+- When the reply answers every question, also when the answer is no, use
+  outcome `reply`. Use `needs_info` only when the reply asks the customer
+  for something.

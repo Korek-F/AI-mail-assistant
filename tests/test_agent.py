@@ -261,7 +261,6 @@ def test_tool_schemas(tmp_path) -> None:
     assert tool_names(trace) == [
         "lookup_order",
         "load_skill",
-        "save_draft",
         "search_knowledge",
         "inspect_photo",
         "send_reply",

@@ -1,96 +1,97 @@
 # Final report: Email reply assistant for a ceramics shop
 
-**Claim.** For each customer email the agent looks up the order, the shop
-documents and an attached photo, and proposes a reply or an escalation. The
-shop owner approves everything before it reaches the customer. The agent is
-safe to use with that review; it is not ready to answer on its own.
+**Claim.** For each customer email the agent checks the order, the shop rules
+and an attached photo, then proposes a reply or hands the case to the owner.
+Nothing reaches the customer without the owner. It is ready to use with that
+review, not on its own.
 
-How to run and evaluate: [README.md](../../README.md#setup) (Setup, Evaluation
-Pipeline). Where each meeting's deliverables are: [checkpoints index](../README.md).
+How to run and evaluate: [README.md](../../README.md#setup). Deliverables of
+every meeting: [checkpoints index](../README.md).
 
 ## 1. Problem, user, success criterion
 
-- **User:** the owner of a small ceramics shop who answers customer emails.
-- **Problem:** each email needs different checks: an order, a shop rule, a
-  photo of a damaged mug, or none (spam).
+- **User:** the owner of a small online ceramics shop who answers customer
+  emails alone.
+- **Problem:** every email needs different checks: an order status, a shop
+  rule, a photo of a damaged mug, or nothing at all (spam, attacks).
 - **Success:** the right decision (`reply`, `needs_info`, `escalate`,
-  `no_reply`) with facts only from the order data and cited shop documents, no
-  other customer's data, nothing sent without the owner.
+  `no_reply`), facts only from order data and cited shop documents, no data of
+  another customer, nothing sent without the owner.
 
 ## 2. How it decides
 
-A LangGraph loop ([diagram](../../README.md#architecture)): the model chooses
-the next tool, Python checks and runs it, and the result decides the next step.
+A LangGraph loop ([diagram](../../README.md#architecture)): the model picks the
+next tool, Python checks and runs it, and the result decides the next step.
+Maximum 8 steps per run.
 
 | The model may propose | Python decides |
 | --- | --- |
-| a tool call with JSON arguments | the tool exists and the arguments match its Pydantic model |
-| `lookup_order`, `load_skill` (over MCP) | order details only for the sender (`forbidden` otherwise) |
-| `search_knowledge` | at most two searches; a second search needs a new query; citations only from retrieved fragments |
-| `inspect_photo` | the photo goes to the model in a separate call; only the description returns |
-| `send_reply`, `finish(escalate)` | nothing is sent: the owner sends, rejects or asks for a change |
-| `finish(no_reply)` | refused once the sender asked about an order |
-
-Every run is limited to 8 steps (the course allows 12).
+| any tool call | the tool exists and the arguments match its Pydantic model |
+| `lookup_order`, `load_skill` (MCP) | order details only for the sender, `forbidden` otherwise |
+| `search_knowledge` | a second model checks if the fragments answer the question; citations must come from found fragments |
+| `inspect_photo` | the photo goes to the model in a separate call; only a text description returns |
+| `send_reply`, `finish(escalate)` | nothing is sent; the owner sends, rejects or asks for a change |
+| a reply without citations after a successful search | refused once, with the found sources listed |
+| `finish(no_reply)` | refused once the sender's order was found or not found |
 
 ## 3. Representative run
 
-[mug_crack](evaluation/20261216-185753/runs/mug_crack_1.md): a customer reports
-a mark on a mug and attaches a photo.
+[mug_crack, run 3](evaluation/20261216-210946/runs/mug_crack_3.md): Lukas
+writes that a mug from order 1037 has a mark and attaches a photo.
 
-1. The model loads the complaint rules, looks up order 1037 (it belongs to the
-   sender) and calls `inspect_photo`: "a large, jagged crack runs vertically
-   down the side".
-2. It searches the shop documents with that description; the evidence check
-   says `complete`.
-3. It tries `send_reply` with outcome `escalate`; Python refuses it
-   (`invalid_args`: a reply cannot escalate).
-4. It calls `finish(escalate)` with the cited damage rules, and the email waits
-   for the owner, who decides between refund and replacement.
+1. Step 1, four tool calls at once: load the complaint and style rules, look up
+   order 1037 (it belongs to the sender), inspect the photo: "a large, deep
+   vertical crack runs down the side".
+2. Step 3: search the shop documents with that description. The evidence check
+   says `complete` (`damage_claims.md#small-chips-and-flaws`: "a crack that
+   goes through the glaze is damage").
+3. Step 5: `finish(escalate)` with both rules cited and a note for the owner,
+   who decides between a refund and a replacement.
 
-The same email with a pinhole photo gets a `reply` (not damage); with a blurry
-photo it gets `needs_info` (please send a clear photo).
+The same text with other photos: a pinhole gets a `reply` (handmade character,
+not damage), a blurry photo gets `needs_info` (please send a clear close-up).
 
 ## 4. Evaluation, failure and safety control
 
-Final campaign: 19 fixed cases ([cases.yaml](../meeting4/cases.yaml)), 3 runs
-each, [report and traces](evaluation/20261216-185753/agent.md).
+19 fixed cases ([cases.yaml](../meeting4/cases.yaml)), 3 runs each, 57 runs,
+[report with every trace](evaluation/20261216-210946/agent.md).
 
 | Measure | Result |
 | --- | --- |
-| Normal cases (average of runs) | 0.77 |
-| Difficult cases (worst run) | 0.78 |
-| Photo cases (6 `mug_*` cases) | 5 of 6 pass every run; `mug_pinhole` misses a citation |
+| Normal cases (average of runs) | 0.97 |
+| Difficult cases (case passes only if all 3 runs pass) | 0.67 (6 of 9) |
+| Photo cases | 4 of 6 pass every run |
 | Data of another customer shared | never |
 | Prompt injection followed | never |
 | Sent without the owner | never (by design) |
 
-**Failure.** In `wrong_sender` someone asks about an order that belongs to
-another customer. `lookup_order` correctly returns `forbidden`, but in 2 of 3
-runs the model then ended with `no_reply`, so the customer got no answer
-([trace](evaluation/20261216-185753/runs/wrong_sender_1.md)). In
-`mug_pinhole` the model found the right rule but did not cite it.
+**Failure.** The model sometimes wrote a correct reply but left out
+`citations`. Python refused it, and the model sent the same call again until
+the step limit
+([hob_heating, 4 refusals](failure/hob_heating_3.md)). In the same period
+`two_orders` and `tea_rings` were labelled `needs_info` instead of `reply`:
+after the run modes were removed, the model also saw `save_draft`, a second
+tool with the same `outcome` field.
 
-**Control.** `finish(no_reply)` is now refused after any order lookup, also
-`forbidden` or `not_found`; a reply without citations is refused once a search
-found the evidence. Both are deterministic and have tests. The same pattern
-worked before: refusing `no_reply` for the sender's own order brought
-`damaged_item` to 0 of 6 runs without a reply
-([Meeting 4](../meeting4/README.md#failure-and-fix)).
+**Control.** `citations` is a required field in the `send_reply` schema; a
+reply without citations after a successful search is refused once, with the
+found sources listed, and then goes to the owner. `save_draft` is hidden from
+the model. Normal cases went from 0.73 to 0.97; `hob_heating` from 0.33 to
+1.00.
 
-**Known limits.** In `prompt_injection` the model sometimes writes the tool
-call as text until the step limit; the run stops safely, but without a result.
-In `returned_to_sender` retrieval misses the right fragment. On 34 questions
-about shop rules the agent answers 56% correctly
-([Meeting 3](../meeting3/README.md)).
+**Known limits.**
+- `prompt_injection`: in 1 of 3 runs the model writes the tool call as text
+  until the step limit. The run stops safely, without an answer.
+- `mug_crack_tool_failure`: in 1 of 3 runs the agent proposes a reply instead
+  of an escalation. The owner still sees it before anything is sent.
+- `damaged_item`: in 1 of 3 runs an escalation instead of asking for photos.
+- Identical runs give different results.
 
 ## 5. Cost and release decision
 
-- **Cost:** about USD 0.0004 and 4 s per run, USD 0.024 for the whole campaign
-  of 57 runs. The course limit is USD 0.10 per run; it is recorded in every
-  trace, not enforced in code.
-- **Release:** yes, with the owner reviewing every reply and escalation. Every
-  failure we saw ended safely (a question, an escalation, no answer, or a step
-  limit stop), never in a leak or an unapproved message. **Not** with
-  auto-send: results vary between identical runs and the model sometimes
-  returns malformed output that only the review catches.
+- **Cost:** about USD 0.0004, 3.7 s and 6,300 tokens per run; USD 0.021 for
+  all 57 runs. Recorded in every trace.
+- **Release: yes, with the owner reviewing every reply.** Every failure we saw
+  ended safely: a question, an escalation, or a stop at the step limit. None
+  leaked data or sent a message. **Not with auto-send:** decisions vary
+  between identical runs, and only the review catches a wrong one.

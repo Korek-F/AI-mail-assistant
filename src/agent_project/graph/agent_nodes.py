@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,27 @@ def call_model(state: AgentState, runtime: Runtime[RunDependencies]) -> AgentSta
     return state
 
 
+def citation_refused(state: AgentState) -> bool:
+    return any(
+        message["role"] == "tool" and '"missing_citation"' in message["content"]
+        for message in state["messages"]
+    )
+
+
+def revised_texts(state: AgentState) -> set[str]:
+    revised_ids = {
+        message["tool_call_id"]
+        for message in state["messages"]
+        if message["role"] == "tool" and '"code": "owner_feedback"' in message["content"]
+    }
+    return {
+        (json.loads(call["function"]["arguments"] or "{}").get("text") or "").strip()
+        for message in state["messages"]
+        for call in message.get("tool_calls") or []
+        if call["id"] in revised_ids
+    }
+
+
 def blocked_call(call: ToolCall, state: AgentState, ctx: ToolContext) -> dict[str, Any] | None:
     """Return an error when code refuses this tool call, otherwise None."""
     if call.name == "search_knowledge" and state["retrieval"]:
@@ -62,17 +84,30 @@ def blocked_call(call: ToolCall, state: AgentState, ctx: ToolContext) -> dict[st
             "The shop owner already reviewed this email. Write the reply they asked for with send_reply.",
         )
     args, _ = validate_call(call.name, call.arguments, ctx)
+    if call.name == "send_reply" and args and args.text in revised_texts(state):
+        return error(
+            "unchanged_reply",
+            "The shop owner asked for a change to this reply. Apply their feedback and write a new reply.",
+        )
     if call.name == "finish" and args and args.outcome == "no_reply" and state.get("order_asked"):
         return error(
             "not_allowed",
             "The sender asked about an order, so do not end without a reply. "
             "Answer, ask for what is missing with needs_info, or escalate.",
         )
-    if args and getattr(args, "outcome", None) == "reply" and state.get("retrieved_sources") and not args.citations:
+    if (
+        args
+        and getattr(args, "outcome", None) == "reply"
+        and state.get("retrieved_sources")
+        and not args.citations
+        and not citation_refused(state)
+    ):
         return error(
             "missing_citation",
-            "You found shop documents for this email. Put the fragments your reply uses in citations. "
-            f"Found: {', '.join(dict.fromkeys(state['retrieved_sources']))}.",
+            f"You found shop documents for this email. Call {call.name} again with the same outcome "
+            "and text and add citations, for example "
+            f'"citations": {json.dumps(list(dict.fromkeys(state["retrieved_sources"])))}. '
+            "Keep only the sources your reply relies on.",
         )
     if call.name in END_TOOLS:
         return check_reply(call.arguments, state.get("retrieved_sources", []))
@@ -87,8 +122,10 @@ async def run_tool(call: ToolCall, state: AgentState, deps: RunDependencies) -> 
         if response:
             state["step"] += 1
             state["cost"] += ModelReply.model_validate(response).cost
-    if call.name == "lookup_order" and (result.get("order") or result.get("code") in ("forbidden", "not_found")):
+    if call.name == "lookup_order" and (result.get("order") or result.get("code") == "not_found"):
         state["order_asked"] = True
+    if not result["ok"] and state.get("owner_feedback"):
+        result = {**result, "owner_feedback": state["owner_feedback"][-1]}
     return {
         "name": call.name,
         "via": "local" if call.name in LOCAL_TOOLS else "mcp",

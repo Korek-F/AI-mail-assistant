@@ -39,6 +39,7 @@ async def list_tool_schemas(session: Client) -> list[dict[str, Any]]:
             },
         }
         for tool in listed.tools
+        if tool.name != "save_draft"
     ]
     local = [s for s in tool_schemas() if s["function"]["name"] in LOCAL_TOOLS]
     return remote + local

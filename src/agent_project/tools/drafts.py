@@ -9,7 +9,10 @@ from agent_project.tools.base import Tool, ToolContext, error
 
 
 class ReplyArgs(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"required": ["outcome", "text", "citations"]},
+    )
 
     outcome: Literal["reply", "needs_info"] = Field(
         description=(

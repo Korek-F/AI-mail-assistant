@@ -76,9 +76,10 @@ local depot.
 
 ## Failed delivery
 
-If the carrier cannot deliver the parcel and it comes back to us, we contact
-you. We can send it again once the customer pays the shipping cost again. Most
-carriers try to deliver once or twice and then leave the parcel at a pickup
-point for 7 days. A parcel that is not collected in time is sent back to the
-studio, which can take 1 to 2 weeks. When tracking says the parcel is being
-returned to the sender, it is on its way back to us as a failed delivery.
+Parcel returned to sender: when tracking says the parcel is being returned to
+the sender, the delivery failed and the parcel is on its way back to the
+studio. What happens next and what it costs: once it is back, we contact you
+and send it again after you pay the shipping cost again. Most carriers try to
+deliver once or twice and then leave the parcel at a pickup point for 7 days.
+A parcel that is not collected in time is sent back to the studio, which can
+take 1 to 2 weeks.
